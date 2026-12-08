@@ -4,6 +4,11 @@ import { STATION_DIMS } from './stationScene.js';
 const PASSENGER_COUNT = 90;
 const STAFF_COUNT = 6;
 
+const TRACK_Z_LOOKUP = {
+  THSR: { '1B': -25.5, '1A': -21.5, '2A': -13.5, '2B': -9.5 },
+  TRA:  { '1B': 9.5,   '1A': 13.5,  '2A': 21.5,  '2B': 25.5 }
+};
+
 export class PassengerSystem {
   constructor(parentGroup) {
     this.parentGroup = parentGroup;
@@ -11,6 +16,7 @@ export class PassengerSystem {
     const headGeo = new THREE.SphereGeometry(0.18, 10, 8);
     const torsoGeo = new THREE.BoxGeometry(0.42, 0.52, 0.24);
     const legsGeo = new THREE.BoxGeometry(0.36, 0.56, 0.22);
+    const armGeo = new THREE.BoxGeometry(0.12, 0.46, 0.14);
     const luggageGeo = new THREE.BoxGeometry(0.32, 0.38, 0.24);
 
     const neutralMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 });
@@ -21,15 +27,25 @@ export class PassengerSystem {
     this.headMesh = new THREE.InstancedMesh(headGeo, skinMat, PASSENGER_COUNT);
     this.torsoMesh = new THREE.InstancedMesh(torsoGeo, neutralMat, PASSENGER_COUNT);
     this.legsMesh = new THREE.InstancedMesh(legsGeo, pantsMat, PASSENGER_COUNT);
+    this.leftArmMesh = new THREE.InstancedMesh(armGeo, neutralMat, PASSENGER_COUNT);
+    this.rightArmMesh = new THREE.InstancedMesh(armGeo, neutralMat, PASSENGER_COUNT);
     this.luggageMesh = new THREE.InstancedMesh(luggageGeo, luggageMat, PASSENGER_COUNT);
 
-    [this.headMesh, this.torsoMesh, this.legsMesh, this.luggageMesh].forEach((m) => {
+    [
+      this.headMesh,
+      this.torsoMesh,
+      this.legsMesh,
+      this.leftArmMesh,
+      this.rightArmMesh,
+      this.luggageMesh
+    ].forEach((m) => {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.parentGroup.add(m);
     });
 
     const staffTorsoGeo = new THREE.BoxGeometry(0.45, 0.56, 0.26);
     const staffHeadGeo = new THREE.SphereGeometry(0.18, 10, 8);
+    const staffArmGeo = new THREE.BoxGeometry(0.13, 0.48, 0.15);
     const staffTorsoMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.45 });
     const staffVestMat = new THREE.MeshStandardMaterial({
       color: '#facc15',
@@ -44,8 +60,16 @@ export class PassengerSystem {
       staffVestMat,
       STAFF_COUNT
     );
+    this.staffLeftArmMesh = new THREE.InstancedMesh(staffArmGeo, staffTorsoMat, STAFF_COUNT);
+    this.staffRightArmMesh = new THREE.InstancedMesh(staffArmGeo, staffTorsoMat, STAFF_COUNT);
 
-    [this.staffHeadMesh, this.staffTorsoMesh, this.staffVestMesh].forEach((m) => {
+    [
+      this.staffHeadMesh,
+      this.staffTorsoMesh,
+      this.staffVestMesh,
+      this.staffLeftArmMesh,
+      this.staffRightArmMesh
+    ].forEach((m) => {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.parentGroup.add(m);
     });
@@ -76,8 +100,13 @@ export class PassengerSystem {
         z = (Math.random() < 0.5 ? 11.5 : 23.5) + (Math.random() - 0.5) * 2.2;
       }
 
-      color.set(shirtPalette[i % shirtPalette.length]);
+      const shirtColor = shirtPalette[i % shirtPalette.length];
+      color.set(shirtColor);
       this.torsoMesh.setColorAt(i, color);
+      this.leftArmMesh.setColorAt(i, color);
+      this.rightArmMesh.setColorAt(i, color);
+
+      const heightScale = 0.92 + (i % 5) * 0.04;
 
       this.passengers.push({
         zoneType,
@@ -87,13 +116,14 @@ export class PassengerSystem {
         vx: (Math.random() - 0.5) * 2.2,
         vz: (Math.random() - 0.5) * 0.9,
         phase: Math.random() * Math.PI * 2,
-        hasLuggage: i % 2 === 0
+        hasLuggage: i % 2 === 0,
+        heightScale
       });
     }
 
-    if (this.torsoMesh.instanceColor) {
-      this.torsoMesh.instanceColor.needsUpdate = true;
-    }
+    if (this.torsoMesh.instanceColor) this.torsoMesh.instanceColor.needsUpdate = true;
+    if (this.leftArmMesh.instanceColor) this.leftArmMesh.instanceColor.needsUpdate = true;
+    if (this.rightArmMesh.instanceColor) this.rightArmMesh.instanceColor.needsUpdate = true;
   }
 
   _initStaff() {
@@ -126,14 +156,19 @@ export class PassengerSystem {
       let targetBiasZ = 0;
       if (dockedTrains.length > 0 && p.zoneType !== 0) {
         const nearest = dockedTrains[i % dockedTrains.length];
-        if (p.zoneType === 1 && nearest.operator === 'THSR') {
-          const platCenter = p.z < -17.5 ? -23.5 : -11.5;
-          const trackZ = nearest.track.startsWith('1') ? (nearest.track === '1B' ? -25.5 : -21.5) : (nearest.track === '2A' ? -13.5 : -9.5);
-          targetBiasZ = (trackZ - platCenter) * 0.22;
-        } else if (p.zoneType === 2 && nearest.operator === 'TRA') {
-          const platCenter = p.z < 17.5 ? 11.5 : 23.5;
-          const trackZ = nearest.track.startsWith('1') ? (nearest.track === '1B' ? 9.5 : 13.5) : (nearest.track === '2A' ? 21.5 : 25.5);
-          targetBiasZ = (trackZ - platCenter) * 0.22;
+        const trackZ = TRACK_Z_LOOKUP[nearest.operator]?.[nearest.track];
+        if (trackZ !== undefined) {
+          if (p.zoneType === 1 && nearest.operator === 'THSR') {
+            const platCenter = p.z < -17.5 ? -23.5 : -11.5;
+            if (Math.abs(trackZ - platCenter) < 4.5) {
+              targetBiasZ = (trackZ - platCenter) * 0.28;
+            }
+          } else if (p.zoneType === 2 && nearest.operator === 'TRA') {
+            const platCenter = p.z < 17.5 ? 11.5 : 23.5;
+            if (Math.abs(trackZ - platCenter) < 4.5) {
+              targetBiasZ = (trackZ - platCenter) * 0.28;
+            }
+          }
         }
       }
 
@@ -146,46 +181,80 @@ export class PassengerSystem {
         if (p.z > 24 || p.z < -24) p.vz *= -1;
       } else if (p.zoneType === 1) {
         const baseZ = p.z < -17.5 ? -23.5 : -11.5;
-        if (Math.abs(p.z - baseZ) > 1.45) p.vz *= -1;
+        if (Math.abs(p.z - baseZ) > 1.55) p.vz *= -1;
       } else {
         const baseZ = p.z < 17.5 ? 11.5 : 23.5;
-        if (Math.abs(p.z - baseZ) > 1.45) p.vz *= -1;
+        if (Math.abs(p.z - baseZ) > 1.55) p.vz *= -1;
       }
 
-      const bob = Math.abs(Math.sin(p.phase)) * 0.05;
+      const h = p.heightScale;
+      const bob = Math.abs(Math.sin(p.phase)) * 0.05 * h;
       const yaw = Math.atan2(p.vx, p.vz);
       const baseY = p.floorY + bob;
+      const armSwing = Math.sin(p.phase) * 0.55;
 
-      this.dummy.position.set(p.x, baseY + 0.28, p.z);
+      this.dummy.position.set(p.x, baseY + 0.28 * h, p.z);
       this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(1, h, 1);
       this.dummy.updateMatrix();
       this.legsMesh.setMatrixAt(i, this.dummy.matrix);
 
-      this.dummy.position.set(p.x, baseY + 0.82, p.z);
+      this.dummy.position.set(p.x, baseY + 0.82 * h, p.z);
+      this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(1, h, 1);
       this.dummy.updateMatrix();
       this.torsoMesh.setMatrixAt(i, this.dummy.matrix);
 
-      this.dummy.position.set(p.x, baseY + 1.24, p.z);
+      this.dummy.position.set(p.x, baseY + 1.24 * h, p.z);
+      this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(h, h, h);
       this.dummy.updateMatrix();
       this.headMesh.setMatrixAt(i, this.dummy.matrix);
 
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const sideOffset = 0.27;
+
+      this.dummy.position.set(
+        p.x + cosY * sideOffset,
+        baseY + 0.82 * h,
+        p.z - sinY * sideOffset
+      );
+      this.dummy.rotation.set(armSwing, yaw, 0);
+      this.dummy.scale.set(1, h, 1);
+      this.dummy.updateMatrix();
+      this.leftArmMesh.setMatrixAt(i, this.dummy.matrix);
+
+      this.dummy.position.set(
+        p.x - cosY * sideOffset,
+        baseY + 0.82 * h,
+        p.z + sinY * sideOffset
+      );
+      this.dummy.rotation.set(-armSwing, yaw, 0);
+      this.dummy.scale.set(1, h, 1);
+      this.dummy.updateMatrix();
+      this.rightArmMesh.setMatrixAt(i, this.dummy.matrix);
+
       if (p.hasLuggage) {
-        const backX = p.x - Math.sin(yaw) * 0.26;
-        const backZ = p.z - Math.cos(yaw) * 0.26;
-        this.dummy.position.set(backX, baseY + 0.78, backZ);
-        this.dummy.scale.set(1, 1, 1);
+        const backX = p.x - sinY * 0.26;
+        const backZ = p.z - cosY * 0.26;
+        this.dummy.position.set(backX, baseY + 0.78 * h, backZ);
+        this.dummy.rotation.set(0, yaw, 0);
+        this.dummy.scale.set(1, h, 1);
       } else {
         this.dummy.position.set(p.x, -50, p.z);
         this.dummy.scale.set(0.001, 0.001, 0.001);
       }
       this.dummy.updateMatrix();
       this.luggageMesh.setMatrixAt(i, this.dummy.matrix);
-      this.dummy.scale.set(1, 1, 1);
     }
 
+    this.dummy.scale.set(1, 1, 1);
     this.legsMesh.instanceMatrix.needsUpdate = true;
     this.torsoMesh.instanceMatrix.needsUpdate = true;
     this.headMesh.instanceMatrix.needsUpdate = true;
+    this.leftArmMesh.instanceMatrix.needsUpdate = true;
+    this.rightArmMesh.instanceMatrix.needsUpdate = true;
     this.luggageMesh.instanceMatrix.needsUpdate = true;
 
     for (let s = 0; s < STAFF_COUNT; s++) {
@@ -197,9 +266,14 @@ export class PassengerSystem {
       const bob = Math.abs(Math.sin(st.phase)) * 0.04;
       const yaw = st.vx >= 0 ? Math.PI / 2 : -Math.PI / 2;
       const baseY = st.floorY + bob;
+      const armSwing = Math.sin(st.phase) * 0.45;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const sideOffset = 0.29;
 
       this.dummy.position.set(st.x, baseY + 0.84, st.z);
       this.dummy.rotation.set(0, yaw, 0);
+      this.dummy.scale.set(1, 1, 1);
       this.dummy.updateMatrix();
       this.staffTorsoMesh.setMatrixAt(s, this.dummy.matrix);
 
@@ -210,10 +284,30 @@ export class PassengerSystem {
       this.dummy.position.set(st.x, baseY + 1.28, st.z);
       this.dummy.updateMatrix();
       this.staffHeadMesh.setMatrixAt(s, this.dummy.matrix);
+
+      this.dummy.position.set(
+        st.x + cosY * sideOffset,
+        baseY + 0.84,
+        st.z - sinY * sideOffset
+      );
+      this.dummy.rotation.set(armSwing, yaw, 0);
+      this.dummy.updateMatrix();
+      this.staffLeftArmMesh.setMatrixAt(s, this.dummy.matrix);
+
+      this.dummy.position.set(
+        st.x - cosY * sideOffset,
+        baseY + 0.84,
+        st.z + sinY * sideOffset
+      );
+      this.dummy.rotation.set(-armSwing, yaw, 0);
+      this.dummy.updateMatrix();
+      this.staffRightArmMesh.setMatrixAt(s, this.dummy.matrix);
     }
 
     this.staffTorsoMesh.instanceMatrix.needsUpdate = true;
     this.staffVestMesh.instanceMatrix.needsUpdate = true;
     this.staffHeadMesh.instanceMatrix.needsUpdate = true;
+    this.staffLeftArmMesh.instanceMatrix.needsUpdate = true;
+    this.staffRightArmMesh.instanceMatrix.needsUpdate = true;
   }
 }

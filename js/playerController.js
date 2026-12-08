@@ -50,7 +50,7 @@ export class PlayerController {
       this.boardedTrainId = null;
       this.followedTrainId = null;
       this.controls.enabled = true;
-      this.camera.position.set(58, 34, 62);
+      this.camera.position.set(56, 32, 60);
       this.controls.target.set(0, 3.5, 0);
     } else if (nextMode === 'FOLLOW') {
       this.boardedTrainId = null;

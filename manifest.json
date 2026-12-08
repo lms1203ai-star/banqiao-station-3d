@@ -1,12 +1,12 @@
 {
-  "name": "板橋車站 3D 雙鐵即時模擬器 v2",
+  "name": "板橋車站 3D 雙鐵即時模擬器 v3",
   "short_name": "板橋 3D 模擬",
-  "description": "同步真實時刻表的板橋車站 3D 雙鐵互動模擬器（高畫質版），支援高鐵與台鐵車種、雙視角搭車與 TDX 即時同步。",
+  "description": "同步真實時刻表的板橋車站 3D 雙鐵互動模擬器（v3 擬真高畫質版），支援環境反射光影、客艙內裝、擺臂人物與 TDX 即時同步。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#090d16",
+  "background_color": "#0b1120",
   "theme_color": "#0f172a",
   "icons": [
     {
