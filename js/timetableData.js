@@ -1,10 +1,3 @@
-/**
- * 板橋車站真實時刻表與車種編組規則資料庫
- * 股道配置符合板橋站實際營運：
- * - 高鐵 B2：第 1 月台 (1A/1B 南下往左營)、第 2 月台 (2A/2B 北上往南港)
- * - 台鐵 B2：第 1 月台 (1A/1B 順行北上往台北/基隆/東部)、第 2 月台 (2A/2B 逆行南下往樹林/中南部)
- */
-
 export const TRAIN_SPECS = {
   THSR_700T: {
     code: 'THSR_700T',
@@ -81,16 +74,13 @@ export const TRAIN_SPECS = {
 };
 
 const BASE_TEMPLATE_TRAINS = [
-  // 高鐵南下 (1A / 1B)
   { operator: 'THSR', trainNo: '0803', model: 'THSR_700T', direction: 'SOUTH', track: '1A', origin: '南港', destination: '左營', minuteOffset: 6 },
   { operator: 'THSR', trainNo: '0609', model: 'THSR_700T', direction: 'SOUTH', track: '1B', origin: '南港', destination: '左營', minuteOffset: 26 },
   { operator: 'THSR', trainNo: '0813', model: 'THSR_700T', direction: 'SOUTH', track: '1A', origin: '南港', destination: '左營', minuteOffset: 46 },
-  // 高鐵北上 (2A / 2B)
   { operator: 'THSR', trainNo: '0802', model: 'THSR_700T', direction: 'NORTH', track: '2A', origin: '左營', destination: '南港', minuteOffset: 12 },
   { operator: 'THSR', trainNo: '0606', model: 'THSR_700T', direction: 'NORTH', track: '2B', origin: '左營', destination: '南港', minuteOffset: 34 },
   { operator: 'THSR', trainNo: '1610', model: 'THSR_700T', direction: 'NORTH', track: '2A', origin: '左營', destination: '南港', minuteOffset: 52 },
 
-  // 台鐵順行北上 (1A / 1B)
   { operator: 'TRA', trainNo: '408',  model: 'EMU3000',      direction: 'NORTH', track: '1A', origin: '樹林', destination: '臺東', minuteOffset: 4 },
   { operator: 'TRA', trainNo: '2134', model: 'EMU900',       direction: 'NORTH', track: '1B', origin: '嘉義', destination: '基隆', minuteOffset: 11 },
   { operator: 'TRA', trainNo: '272',  model: 'PUYUMA',       direction: 'NORTH', track: '1A', origin: '彰化', destination: '花蓮', minuteOffset: 19 },
@@ -99,7 +89,6 @@ const BASE_TEMPLATE_TRAINS = [
   { operator: 'TRA', trainNo: '510',  model: 'CHUKUANG',     direction: 'NORTH', track: '1A', origin: '潮州', destination: '七堵', minuteOffset: 47 },
   { operator: 'TRA', trainNo: '1208', model: 'EMU900',       direction: 'NORTH', track: '1B', origin: '苗栗', destination: '基隆', minuteOffset: 55 },
 
-  // 台鐵逆行南下 (2A / 2B)
   { operator: 'TRA', trainNo: '407',  model: 'TAROKO',       direction: 'SOUTH', track: '2A', origin: '臺東', destination: '樹林', minuteOffset: 8 },
   { operator: 'TRA', trainNo: '1157', model: 'EMU900',       direction: 'SOUTH', track: '2B', origin: '基隆', destination: '苗栗', minuteOffset: 15 },
   { operator: 'TRA', trainNo: '117',  model: 'EMU3000',      direction: 'SOUTH', track: '2A', origin: '七堵', destination: '潮州', minuteOffset: 23 },

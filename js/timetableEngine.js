@@ -337,6 +337,7 @@ if (clockEl && thsrListEl && traListEl) {
         passengerSystem.update(dt, latestStates);
       }
       soundEngine.updateFromTrains(latestStates);
+      stationScene.syncPlatformDoors(latestStates, dt);
       stationScene.render();
       requestAnimationFrame(animate3D);
     };
@@ -370,7 +371,8 @@ if (clockEl && thsrListEl && traListEl) {
         }
       }
 
-      const signHits = raycaster.intersectObjects(stationScene.b2Group.children, true);
+      const allObjects = [...stationScene.b2Group.children, ...stationScene.b1Group.children];
+      const signHits = raycaster.intersectObjects(allObjects, true);
       const hitSign = signHits.find((h) => h.object?.userData?.platformLabel);
       if (hitSign) {
         renderTrainList(document.getElementById('big-thsr-list'), latestStates.filter((t) => t.operator === 'THSR'));

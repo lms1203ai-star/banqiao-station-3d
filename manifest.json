@@ -1,7 +1,7 @@
 {
-  "name": "板橋車站 3D 雙鐵即時模擬器",
+  "name": "板橋車站 3D 雙鐵即時模擬器 v2",
   "short_name": "板橋 3D 模擬",
-  "description": "同步真實時刻表的板橋車站 3D 雙鐵互動模擬器，支援高鐵與台鐵車種、雙視角搭車與 TDX 即時同步。",
+  "description": "同步真實時刻表的板橋車站 3D 雙鐵互動模擬器（高畫質版），支援高鐵與台鐵車種、雙視角搭車與 TDX 即時同步。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

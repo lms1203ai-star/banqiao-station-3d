@@ -1,18 +1,8 @@
-# 板橋車站 3D 雙鐵即時模擬器（Banqiao Station 3D Simulator）
+# 板橋車站 3D 雙鐵即時模擬器 v2（Banqiao Station 3D Simulator）
 
-解壓縮後即可直接放入專案資料夾或推送至 GitHub Pages 使用（支援平板與手機觸控操作）。
+畫質全面升級版：加入 ACESFilmic 色調映射、磨石子反光地磚與碎石道碴紋理、高清「板橋」站名燈箱、B1 自動售票機與發光時刻牆、B2 高鐵同步玻璃月台門、高精細全車種車廂（車窗玻璃帶、車內燈光、空調蓋、彈性風擋、車廂序號行先板）、分件式擬人乘客與反光背心站務員。
 
-## 檔案結構
-- `index.html`：主入口與 RWD HUD 介面
-- `manifest.json` & `sw.js`：PWA 全螢幕與離線快取設定
-- `css/style.css`：行動端觸控與玻璃擬態介面樣式
-- `js/timetableData.js`：板橋站高鐵與台鐵 8 款主力車型編組與真實時刻表
-- `js/stationScene.js`：B1 穿堂層與 B2 雙鐵月台/軌道 3D 場景及樓層透視
-- `js/trainFactory.js`：全車種 3D 組裝、車頭燈光束、受電弓、側面行先板與車門開關動畫
-- `js/playerController.js`：上帝視角、列車跟隨與第一人稱搭車（虛擬搖桿、滑動轉頭、點擊尋路、登車/下車）
-- `js/soundEngine.js`：Web Audio API 高鐵/台鐵進站提示音
-- `js/passengerSystem.js`：B1/B2 動態乘客群系統
-
-## 使用與部署
-1. **本機測試**：建議使用本地靜態伺服器（如 VS Code Live Server 或 `python3 -m http.server`）開啟 `index.html`。
-2. **GitHub Pages 部署**：將所有檔案推送至 GitHub 儲存庫的 `main` 分支，並於 Settings -> Pages 啟用即可透過 HTTPS 網址於手機/平板開啟並「加入主畫面」。
+## 更新至 GitHub Pages 的方式
+1. 解壓縮 `banqiao-station-3d-v2.zip`，打開內層資料夾全選所有檔案與 `css/`、`js/` 資料夾。
+2. 拖曳覆蓋上傳至你的 GitHub 儲存庫根目錄並按 **Commit changes**。
+3. 等待約 1 分鐘後重新整理 GitHub Pages 網址，Service Worker (`v2`) 會自動更新快取。

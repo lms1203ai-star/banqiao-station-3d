@@ -41,7 +41,6 @@ html, body {
   height: 100% !important;
 }
 
-/* 頂部 HUD */
 .hud-top {
   position: fixed;
   top: 0;
@@ -141,7 +140,6 @@ html, body {
   color: var(--text-main);
 }
 
-/* 第一人稱提示條 */
 .fps-banner {
   position: fixed;
   top: calc(58px + env(safe-area-inset-top));
@@ -173,7 +171,6 @@ html, body {
   cursor: pointer;
 }
 
-/* 左下虛擬搖桿 */
 .joystick-zone {
   position: fixed;
   left: 20px;
@@ -208,7 +205,6 @@ html, body {
   transition: transform 0.05s linear;
 }
 
-/* 雙鐵即時看板 */
 .hud-board-wrapper {
   position: fixed;
   top: calc(96px + env(safe-area-inset-top));
@@ -348,7 +344,6 @@ html, body {
   margin-top: 2px;
 }
 
-/* 列車資訊彈出卡 */
 .inspector-card {
   position: fixed;
   left: 12px;
@@ -405,7 +400,6 @@ html, body {
   font-size: 13px;
 }
 
-/* 底部控制列 */
 .hud-bottom {
   position: fixed;
   bottom: 0;
@@ -445,7 +439,6 @@ html, body {
   border-color: rgba(56, 189, 248, 0.5);
 }
 
-/* 彈窗與放大看板 */
 .glass-dialog {
   margin: auto;
   width: min(92vw, 420px);

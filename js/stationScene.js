@@ -32,12 +32,141 @@ export const FLOOR_MODE_LABELS = {
   B1_ONLY: 'B1 穿堂層'
 };
 
+function createTerrazzoTileTexture(baseHex = '#334155', lineHex = '#1e293b') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = Math.random() * 1.6 + 0.4;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.16)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = lineHex;
+  ctx.lineWidth = 2;
+  for (let p = 0; p <= 256; p += 64) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, 256);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(256, p);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBallastTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#1e2530';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const tones = ['#334155', '#475569', '#1e293b', '#64748b'];
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = tones[i % tones.length];
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3.2, 2.6);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(36, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createStationSignTexture(titleZh, subEn, accentHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#090f1d';
+  ctx.fillRect(0, 0, 512, 128);
+
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, 512, 14);
+  ctx.fillRect(0, 114, 512, 14);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 40px "Noto Sans TC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(titleZh, 256, 52);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 20px sans-serif';
+  ctx.fillText(subEn, 256, 92);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createConcourseBoardWallTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#070b14';
+  ctx.fillRect(0, 0, 512, 256);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(12, 12, 488, 38);
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 20px "Noto Sans TC", sans-serif';
+  ctx.fillText('板橋車站 BANQIAO  雙鐵即時乘車資訊', 24, 37);
+
+  const rows = [
+    { op: '高鐵', color: '#f97316', no: '0803', dest: '左營', track: '1A', st: '準點' },
+    { op: '高鐵', color: '#f97316', no: '0802', dest: '南港', track: '2A', st: '進站中' },
+    { op: '台鐵', color: '#38bdf8', no: '408',  dest: '臺東 (EMU3000)', track: '1A', st: '停靠中' },
+    { op: '台鐵', color: '#38bdf8', no: '1157', dest: '苗栗 (EMU900)',  track: '2B', st: '準點' }
+  ];
+
+  rows.forEach((r, idx) => {
+    const y = 76 + idx * 42;
+    ctx.fillStyle = r.color;
+    ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+    ctx.fillText(r.op, 24, y);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${r.no}  往 ${r.dest}`, 82, y);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`${r.track}月台 · ${r.st}`, 355, y);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export class StationScene {
   constructor(container) {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#090d16');
-    this.scene.fog = new THREE.FogExp2('#090d16', 0.0055);
+    this.scene.fog = new THREE.FogExp2('#090d16', 0.0045);
 
     this.camera = new THREE.PerspectiveCamera(
       48,
@@ -61,6 +190,8 @@ export class StationScene {
     });
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = isMobileOrTablet
       ? THREE.BasicShadowMap
@@ -83,6 +214,14 @@ export class StationScene {
     this.b1Materials = [];
     this.floorModeIndex = 0;
 
+    this.thsrPlatformDoors = {
+      '1B': [],
+      '1A': [],
+      '2A': [],
+      '2B': []
+    };
+    this.platformDoorOpenState = { '1B': 0, '1A': 0, '2A': 0, '2B': 0 };
+
     this._setupLights();
     this._buildB2TracksAndPlatforms();
     this._buildB1Concourse();
@@ -90,11 +229,11 @@ export class StationScene {
   }
 
   _setupLights() {
-    const hemi = new THREE.HemisphereLight('#cbd5e1', '#1e293b', 1.15);
+    const hemi = new THREE.HemisphereLight('#e2e8f0', '#1e293b', 1.25);
     this.scene.add(hemi);
 
-    const dirLight = new THREE.DirectionalLight('#f8fafc', 1.6);
-    dirLight.position.set(45, 65, 35);
+    const dirLight = new THREE.DirectionalLight('#ffffff', 1.75);
+    dirLight.position.set(45, 68, 38);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
     dirLight.shadow.camera.near = 10;
@@ -106,29 +245,38 @@ export class StationScene {
     dirLight.shadow.camera.bottom = -d;
     this.scene.add(dirLight);
 
-    const thsrLight = new THREE.PointLight('#fb923c', 28, 55);
-    thsrLight.position.set(0, 5.2, -17.5);
-    this.b2Group.add(thsrLight);
+    [-36, 0, 36].forEach((xPos) => {
+      const thsrLight = new THREE.PointLight('#fb923c', 16, 42);
+      thsrLight.position.set(xPos, 5.4, -17.5);
+      this.b2Group.add(thsrLight);
 
-    const traLight = new THREE.PointLight('#38bdf8', 28, 55);
-    traLight.position.set(0, 5.2, 17.5);
-    this.b2Group.add(traLight);
+      const traLight = new THREE.PointLight('#38bdf8', 16, 42);
+      traLight.position.set(xPos, 5.4, 17.5);
+      this.b2Group.add(traLight);
+    });
   }
 
   _buildB2TracksAndPlatforms() {
     const { length, width, b2TrackY, b2PlatformY } = STATION_DIMS;
 
-    const slabGeo = new THREE.BoxGeometry(length + 24, 1.0, width + 8);
-    const slabMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.85 });
-    const slab = new THREE.Mesh(slabGeo, slabMat);
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(length + 24, 1.0, width + 8),
+      new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85 })
+    );
     slab.position.set(0, b2TrackY - 0.5, 0);
     slab.receiveShadow = true;
     this.b2Group.add(slab);
 
-    const railMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.75, roughness: 0.3 });
-    const sleeperMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.9 });
-    const sleeperGeo = new THREE.BoxGeometry(0.35, 0.12, 2.2);
-    const railGeo = new THREE.BoxGeometry(length + 20, 0.14, 0.08);
+    const ballastTex = createBallastTexture();
+    const ballastMat = new THREE.MeshStandardMaterial({ map: ballastTex, roughness: 0.92 });
+    const ballastGeo = new THREE.BoxGeometry(length + 20, 0.14, 2.75);
+
+    const railMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.22 });
+    const sleeperMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.8 });
+    const sleeperGeo = new THREE.BoxGeometry(0.36, 0.14, 2.2);
+    const railGeo = new THREE.BoxGeometry(length + 20, 0.16, 0.08);
+    const catenaryMat = new THREE.MeshBasicMaterial({ color: '#94a3b8', transparent: true, opacity: 0.45 });
+    const catenaryGeo = new THREE.BoxGeometry(length + 20, 0.03, 0.03);
 
     const allTrackZ = [
       ...Object.values(TRACK_Z_MAP.THSR),
@@ -136,26 +284,54 @@ export class StationScene {
     ];
 
     allTrackZ.forEach((z) => {
+      const ballast = new THREE.Mesh(ballastGeo, ballastMat);
+      ballast.position.set(0, b2TrackY + 0.04, z);
+      ballast.receiveShadow = true;
+      this.b2Group.add(ballast);
+
       [-0.65, 0.65].forEach((offset) => {
         const rail = new THREE.Mesh(railGeo, railMat);
-        rail.position.set(0, b2TrackY + 0.12, z + offset);
+        rail.position.set(0, b2TrackY + 0.18, z + offset);
         this.b2Group.add(rail);
       });
 
-      for (let x = -length / 2 - 8; x <= length / 2 + 8; x += 2.5) {
+      for (let x = -length / 2 - 8; x <= length / 2 + 8; x += 2.4) {
         const sleeper = new THREE.Mesh(sleeperGeo, sleeperMat);
-        sleeper.position.set(x, b2TrackY + 0.05, z);
+        sleeper.position.set(x, b2TrackY + 0.1, z);
         this.b2Group.add(sleeper);
       }
+
+      const wire = new THREE.Mesh(catenaryGeo, catenaryMat);
+      wire.position.set(0, b2TrackY + 4.35, z);
+      this.b2Group.add(wire);
     });
 
-    const createPlatform = (zCenter, platWidth, accentColor, label) => {
+    const tunnelWallMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.8 });
+    [-length / 2 - 6, length / 2 + 6].forEach((endX) => {
+      const endWall = new THREE.Mesh(new THREE.BoxGeometry(1.6, 6.2, width + 4), tunnelWallMat);
+      endWall.position.set(endX, b2TrackY + 3.1, 0);
+      this.b2Group.add(endWall);
+
+      allTrackZ.forEach((tz) => {
+        const portal = new THREE.Mesh(
+          new THREE.BoxGeometry(1.9, 4.4, 3.3),
+          new THREE.MeshBasicMaterial({ color: '#030508' })
+        );
+        portal.position.set(endX, b2TrackY + 2.2, tz);
+        this.b2Group.add(portal);
+      });
+    });
+
+    const platTileTex = createTerrazzoTileTexture('#3b4759', '#263040');
+    platTileTex.repeat.set(28, 2);
+
+    const createPlatform = ({ zCenter, platWidth, accentColor, labelZh, subEn, isTHSR, trackA, trackB }) => {
       const group = new THREE.Group();
       const platHeight = b2PlatformY - b2TrackY;
 
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(length - 12, platHeight, platWidth),
-        new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.65 })
+        new THREE.MeshStandardMaterial({ map: platTileTex, roughness: 0.45, metalness: 0.1 })
       );
       body.position.set(0, b2TrackY + platHeight / 2, zCenter);
       body.receiveShadow = true;
@@ -163,54 +339,142 @@ export class StationScene {
 
       [-platWidth / 2 + 0.25, platWidth / 2 - 0.25].forEach((edgeZ) => {
         const strip = new THREE.Mesh(
-          new THREE.BoxGeometry(length - 12, 0.04, 0.28),
-          new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.25 })
+          new THREE.BoxGeometry(length - 12, 0.04, 0.26),
+          new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#eab308', emissiveIntensity: 0.2 })
         );
-        strip.position.set(0, b2PlatformY + 0.01, zCenter + edgeZ);
+        strip.position.set(0, b2PlatformY + 0.015, zCenter + edgeZ);
         group.add(strip);
       });
 
-      const pillarGeo = new THREE.BoxGeometry(0.45, 3.8, 0.45);
-      const pillarMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.4, roughness: 0.5 });
+      const pillarGeo = new THREE.BoxGeometry(0.5, 4.0, 0.5);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.45, roughness: 0.45 });
       for (let x = -48; x <= 48; x += 24) {
         const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-        pillar.position.set(x, b2PlatformY + 1.9, zCenter);
+        pillar.position.set(x, b2PlatformY + 2.0, zCenter);
         pillar.castShadow = true;
         group.add(pillar);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, platWidth + 3.2), pillarMat);
+        arm.position.set(x, b2TrackY + 4.4, zCenter);
+        group.add(arm);
       }
 
+      const benchMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.35, roughness: 0.4 });
+      for (let x = -36; x <= 36; x += 24) {
+        const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.48, 0.72), benchMat);
+        bench.position.set(x, b2PlatformY + 0.24, zCenter);
+        bench.castShadow = true;
+        group.add(bench);
+      }
+
+      const signTex = createStationSignTexture(labelZh, subEn, accentColor);
       const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 0.75, 0.25),
-        new THREE.MeshStandardMaterial({ color: '#0f172a', emissive: accentColor, emissiveIntensity: 0.35 })
+        new THREE.BoxGeometry(4.8, 1.05, 0.28),
+        new THREE.MeshStandardMaterial({
+          map: signTex,
+          emissiveMap: signTex,
+          emissive: '#ffffff',
+          emissiveIntensity: 0.55
+        })
       );
-      sign.position.set(0, b2PlatformY + 3.1, zCenter);
-      sign.userData = { platformLabel: label };
+      sign.position.set(0, b2PlatformY + 3.15, zCenter);
+      sign.userData = { platformLabel: labelZh };
       group.add(sign);
+
+      if (isTHSR) {
+        const frameMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7, roughness: 0.25 });
+        const glassMat = new THREE.MeshStandardMaterial({
+          color: '#bae6fd',
+          transparent: true,
+          opacity: 0.48,
+          roughness: 0.15,
+          metalness: 0.2
+        });
+
+        [
+          { trackKey: trackB, edgeZ: zCenter - platWidth / 2 + 0.12 },
+          { trackKey: trackA, edgeZ: zCenter + platWidth / 2 - 0.12 }
+        ].forEach(({ trackKey, edgeZ }) => {
+          for (let x = -34; x <= 34; x += 5.75) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.35, 0.14), frameMat);
+            post.position.set(x - 1.8, b2PlatformY + 0.68, edgeZ);
+            group.add(post);
+
+            const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.32, 0.08), glassMat);
+            const closedX = x + 0.65;
+            leaf.position.set(closedX, b2PlatformY + 0.66, edgeZ);
+            group.add(leaf);
+
+            this.thsrPlatformDoors[trackKey].push({
+              mesh: leaf,
+              closedX,
+              openX: closedX - 1.25
+            });
+          }
+        });
+      }
 
       this.b2Group.add(group);
     };
 
-    createPlatform(-23.5, 4.4, '#f97316', '高鐵第 1 月台 (1A/1B)');
-    createPlatform(-11.5, 4.4, '#f97316', '高鐵第 2 月台 (2A/2B)');
+    createPlatform({
+      zCenter: -23.5,
+      platWidth: 4.4,
+      accentColor: '#f97316',
+      labelZh: '板橋 · 高鐵第 1 月台 (1A/1B)',
+      subEn: 'BANQIAO THSR Platform 1 · Southbound',
+      isTHSR: true,
+      trackA: '1A',
+      trackB: '1B'
+    });
+
+    createPlatform({
+      zCenter: -11.5,
+      platWidth: 4.4,
+      accentColor: '#f97316',
+      labelZh: '板橋 · 高鐵第 2 月台 (2A/2B)',
+      subEn: 'BANQIAO THSR Platform 2 · Northbound',
+      isTHSR: true,
+      trackA: '2A',
+      trackB: '2B'
+    });
 
     const dividerWall = new THREE.Mesh(
-      new THREE.BoxGeometry(length - 8, 4.2, 0.8),
+      new THREE.BoxGeometry(length - 8, 4.4, 0.8),
       new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 })
     );
-    dividerWall.position.set(0, b2PlatformY + 2.1, 0);
+    dividerWall.position.set(0, b2PlatformY + 2.2, 0);
     this.b2Group.add(dividerWall);
 
-    createPlatform(11.5, 4.4, '#38bdf8', '台鐵第 1 月台 (1A/1B)');
-    createPlatform(23.5, 4.4, '#38bdf8', '台鐵第 2 月台 (2A/2B)');
+    createPlatform({
+      zCenter: 11.5,
+      platWidth: 4.4,
+      accentColor: '#38bdf8',
+      labelZh: '板橋 · 台鐵第 1 月台 (1A/1B)',
+      subEn: 'BANQIAO TRA Platform 1 · Northbound',
+      isTHSR: false
+    });
+
+    createPlatform({
+      zCenter: 23.5,
+      platWidth: 4.4,
+      accentColor: '#38bdf8',
+      labelZh: '板橋 · 台鐵第 2 月台 (2A/2B)',
+      subEn: 'BANQIAO TRA Platform 2 · Southbound',
+      isTHSR: false
+    });
   }
 
   _buildB1Concourse() {
     const { length, width, b1FloorY } = STATION_DIMS;
 
+    const concourseTileTex = createTerrazzoTileTexture('#273549', '#1a2433');
+    concourseTileTex.repeat.set(32, 16);
+
     const floorMat = new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.45,
-      metalness: 0.15,
+      map: concourseTileTex,
+      roughness: 0.35,
+      metalness: 0.18,
       transparent: true,
       opacity: 0.92
     });
@@ -225,40 +489,108 @@ export class StationScene {
     this.b1Group.add(concourseFloor);
 
     const gateMat = new THREE.MeshStandardMaterial({
-      color: '#0ea5e9',
-      roughness: 0.4,
+      color: '#0284c7',
+      metalness: 0.5,
+      roughness: 0.3,
+      transparent: true,
+      opacity: 0.92
+    });
+    const gateLedMat = new THREE.MeshBasicMaterial({
+      color: '#22c55e',
       transparent: true,
       opacity: 0.9
     });
-    this.b1Materials.push(gateMat);
+    this.b1Materials.push(gateMat, gateLedMat);
 
     [-17.5, 17.5].forEach((zoneZ) => {
       for (let i = -4; i <= 4; i++) {
-        const gate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 1.3), gateMat);
-        gate.position.set(i * 2.2, b1FloorY + 0.85, zoneZ);
+        const gate = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.12, 1.35), gateMat);
+        gate.position.set(i * 2.2, b1FloorY + 0.86, zoneZ);
         this.b1Group.add(gate);
+
+        const led = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.35), gateLedMat);
+        led.position.set(i * 2.2, b1FloorY + 1.44, zoneZ);
+        this.b1Group.add(led);
       }
     });
 
+    const tvmBodyMat = new THREE.MeshStandardMaterial({
+      color: '#334155',
+      metalness: 0.55,
+      roughness: 0.35,
+      transparent: true,
+      opacity: 0.95
+    });
+    const tvmScreenMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.88
+    });
+    this.b1Materials.push(tvmBodyMat, tvmScreenMat);
+
+    [-8, 8].forEach((zOff) => {
+      for (let i = 0; i < 4; i++) {
+        const tvm = new THREE.Mesh(new THREE.BoxGeometry(1.05, 2.05, 0.85), tvmBodyMat);
+        tvm.position.set(-22, b1FloorY + 1.32, zOff + (i - 1.5) * 1.25);
+        this.b1Group.add(tvm);
+
+        const screen = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.72), tvmScreenMat);
+        screen.position.set(-21.45, b1FloorY + 1.5, zOff + (i - 1.5) * 1.25);
+        this.b1Group.add(screen);
+      }
+    });
+
+    const boardWallTex = createConcourseBoardWallTexture();
+    const boardWallMat = new THREE.MeshStandardMaterial({
+      map: boardWallTex,
+      emissiveMap: boardWallTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.65,
+      transparent: true,
+      opacity: 0.96
+    });
+    this.b1Materials.push(boardWallMat);
+
+    const concourseBoard = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2.3, 5.2), boardWallMat);
+    concourseBoard.position.set(-12, b1FloorY + 3.2, 0);
+    concourseBoard.userData = { platformLabel: 'B1 穿堂大型時刻看板' };
+    this.b1Group.add(concourseBoard);
+
     const stairMat = new THREE.MeshStandardMaterial({
       color: '#64748b',
-      metalness: 0.5,
+      metalness: 0.65,
+      roughness: 0.35,
+      transparent: true,
+      opacity: 0.95
+    });
+    const handrailMat = new THREE.MeshStandardMaterial({
+      color: '#0f172a',
       roughness: 0.4,
       transparent: true,
       opacity: 0.95
     });
-    this.b1Materials.push(stairMat);
+    this.b1Materials.push(stairMat, handrailMat);
 
     [-17.5, 17.5].forEach((zoneZ) => {
-      const ramp = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 3.2), stairMat);
-      ramp.position.set(22, (b1FloorY + STATION_DIMS.b2PlatformY) / 2, zoneZ);
-      ramp.rotation.z = -Math.atan2(b1FloorY - STATION_DIMS.b2PlatformY, 11);
+      const slopeAngle = -Math.atan2(b1FloorY - STATION_DIMS.b2PlatformY, 11);
+      const midY = (b1FloorY + STATION_DIMS.b2PlatformY) / 2;
+
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.42, 3.2), stairMat);
+      ramp.position.set(22, midY, zoneZ);
+      ramp.rotation.z = slopeAngle;
       this.b1Group.add(ramp);
+
+      [-1.5, 1.5].forEach((railZ) => {
+        const handrail = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.95, 0.14), handrailMat);
+        handrail.position.set(22, midY + 0.55, zoneZ + railZ);
+        handrail.rotation.z = slopeAngle;
+        this.b1Group.add(handrail);
+      });
     });
 
     const colMat = new THREE.MeshStandardMaterial({
       color: '#475569',
-      roughness: 0.6,
+      roughness: 0.55,
       transparent: true,
       opacity: 0.92
     });
@@ -266,10 +598,30 @@ export class StationScene {
 
     for (let x = -48; x <= 48; x += 24) {
       [-24, 0, 24].forEach((z) => {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.2, 1.1), colMat);
-        col.position.set(x, b1FloorY + 2.4, z);
+        const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.3, 1.15), colMat);
+        col.position.set(x, b1FloorY + 2.45, z);
         this.b1Group.add(col);
       });
+    }
+  }
+
+  syncPlatformDoors(liveTrains = [], dt = 0.016) {
+    const openTracks = new Set();
+    for (const t of liveTrains) {
+      if (t.operator === 'THSR' && t.state === 'DOCKED' && t.doorsOpen) {
+        openTracks.add(t.track);
+      }
+    }
+
+    for (const trackKey of Object.keys(this.thsrPlatformDoors)) {
+      const target = openTracks.has(trackKey) ? 1 : 0;
+      const cur = this.platformDoorOpenState[trackKey];
+      const next = cur + (target - cur) * Math.min(1, dt * 6.5);
+      this.platformDoorOpenState[trackKey] = next;
+
+      for (const door of this.thsrPlatformDoors[trackKey]) {
+        door.mesh.position.x = door.closedX + (door.openX - door.closedX) * next;
+      }
     }
   }
 
