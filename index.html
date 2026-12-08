@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>板橋車站 3D 雙鐵即時模擬器 | Banqiao Station 3D</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D 渲染畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 第一人稱狀態與搭車提示條 -->
+  <div id="fps-banner" class="fps-banner hidden-el">
+    <span id="fps-status-text">第一人稱乘客模式 · 搖桿移動 / 滑動轉頭 / 點擊地板或列車走過去</span>
+    <button id="btn-exit-train" class="mini-action-btn hidden-el">下車回月台</button>
+  </div>
+
+  <!-- 第一人稱左下虛擬搖桿 -->
+  <div id="joystick-zone" class="joystick-zone hidden-el" aria-label="虛擬移動搖桿">
+    <div id="joystick-base" class="joystick-base">
+      <div id="joystick-knob" class="joystick-knob"></div>
+    </div>
+  </div>
+
+  <!-- 頂部狀態列：時間、模式切換、TDX 設定 -->
+  <header class="hud-top">
+    <div class="station-title">
+      <span class="station-code">板橋 BANQIAO</span>
+      <span id="data-source-badge" class="source-pill offline">離線真實時刻表</span>
+      <span id="floor-mode-badge" class="floor-pill">雙層剖面</span>
+    </div>
+
+    <div class="clock-control">
+      <div class="digital-clock" id="sim-clock">00:00:00</div>
+      <div class="speed-group" role="group" aria-label="時間倍率">
+        <button class="speed-btn active" data-speed="1">1x 真實</button>
+        <button class="speed-btn" data-speed="10">10x</button>
+        <button class="speed-btn" data-speed="60">60x</button>
+      </div>
+      <button id="btn-jump-peak" class="icon-btn" title="跳轉至早高峰 08:15">早高峰</button>
+      <button id="btn-tdx-modal" class="icon-btn" title="TDX 即時連線設定">API</button>
+      <button id="btn-toggle-boards" class="icon-btn" title="顯示/隱藏時刻表">看板</button>
+    </div>
+  </header>
+
+  <!-- 雙鐵即時列車動態監控面板（可收合，保留 3D 觀賞視野） -->
+  <main class="hud-board-wrapper compact" id="board-panel">
+    <section class="board-card thsr-board">
+      <div class="board-header">
+        <span class="operator-tag thsr">台灣高鐵 THSR</span>
+        <span class="platform-hint">B2 (1A/1B 南下 · 2A/2B 北上)</span>
+      </div>
+      <div class="train-list" id="thsr-live-list"></div>
+    </section>
+
+    <section class="board-card tra-board">
+      <div class="board-header">
+        <span class="operator-tag tra">臺灣鐵路 TRA</span>
+        <span class="platform-hint">B2 (1A/1B 北上 · 2A/2B 南下)</span>
+      </div>
+      <div class="train-list" id="tra-live-list"></div>
+    </section>
+  </main>
+
+  <!-- 點擊列車後彈出的資訊卡片 -->
+  <aside id="train-inspector-card" class="inspector-card hidden-el" aria-live="polite">
+    <div class="inspector-top">
+      <div>
+        <span id="insp-operator" class="operator-tag thsr">THSR</span>
+        <strong id="insp-title" class="insp-title">#0803 高鐵 700T</strong>
+      </div>
+      <button id="btn-close-inspector" class="close-x" aria-label="關閉">✕</button>
+    </div>
+    <div id="insp-route" class="insp-route">南港 → 左營 · 第 1A 股道</div>
+    <div id="insp-meta" class="insp-meta">表定到站 08:06 · 停靠中 · 12 節編組</div>
+    <div class="inspector-actions">
+      <button id="btn-insp-follow" class="btn-primary">跟隨此列車</button>
+    </div>
+  </aside>
+
+  <!-- 底部操作列 -->
+  <footer class="hud-bottom">
+    <button class="nav-pill active" id="btn-view-god">上帝視角</button>
+    <button class="nav-pill" id="btn-follow-train">跟隨列車</button>
+    <button class="nav-pill" id="btn-view-fps">第一人稱搭車</button>
+    <button class="nav-pill" id="btn-floor-toggle">B1/B2 透視</button>
+    <button class="nav-pill active" id="btn-audio-toggle">進站廣播：開</button>
+    <button class="nav-pill" id="btn-open-big-board">放大看板</button>
+  </footer>
+
+  <!-- 放大版站內即時時刻表 Modal -->
+  <dialog id="big-board-dialog" class="glass-dialog big-dialog">
+    <div class="big-dialog-header">
+      <h3>板橋車站 B1 / B2 即時數位時刻看板</h3>
+      <button id="btn-close-big-board" class="close-x">✕</button>
+    </div>
+    <div class="big-board-grid">
+      <div>
+        <div class="board-header">
+          <span class="operator-tag thsr">台灣高鐵 THSR</span>
+          <span id="big-board-clock-thsr" class="platform-hint">00:00:00</span>
+        </div>
+        <div class="train-list big-list" id="big-thsr-list"></div>
+      </div>
+      <div>
+        <div class="board-header">
+          <span class="operator-tag tra">臺灣鐵路 TRA</span>
+          <span id="big-board-clock-tra" class="platform-hint">00:00:00</span>
+        </div>
+        <div class="train-list big-list" id="big-tra-list"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- TDX API 設定彈窗 -->
+  <dialog id="tdx-dialog" class="glass-dialog">
+    <form method="dialog">
+      <h3>TDX 運輸資料即時同步設定</h3>
+      <p class="dialog-desc">預設使用內建完整板橋站真實時刻表離線運作。輸入 TDX Client ID 與 Secret 可切換為即時線上同步（含真實誤點分鐘數）。</p>
+      <label>
+        Client ID
+        <input type="text" id="tdx-client-id" placeholder="輸入 TDX Client ID" autocomplete="off" />
+      </label>
+      <label>
+        Client Secret
+        <input type="password" id="tdx-client-secret" placeholder="輸入 TDX Client Secret" autocomplete="off" />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="btn-tdx-disconnect" class="btn-secondary">切回離線時刻表</button>
+        <button type="button" id="btn-tdx-connect" class="btn-primary">連線並同步</button>
+        <button value="close" class="btn-ghost">關閉</button>
+      </div>
+      <p id="tdx-status-msg" class="status-msg"></p>
+    </form>
+  </dialog>
+
+  <script type="module" src="./js/timetableEngine.js"></script>
+</body>
+</html>

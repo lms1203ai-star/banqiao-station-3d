@@ -1,0 +1,19 @@
+{
+  "name": "板橋車站 3D 雙鐵即時模擬器",
+  "short_name": "板橋 3D 模擬",
+  "description": "同步真實時刻表的板橋車站 3D 雙鐵互動模擬器，支援高鐵與台鐵車種、雙視角搭車與 TDX 即時同步。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d16",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f172a'/%3E%3Cpath d='M24 78h80v12H24zm12-38h56c10 0 16 7 16 18v16H20V58c0-11 6-18 16-18z' fill='%2338bdf8'/%3E%3Crect x='34' y='48' width='60' height='12' rx='4' fill='%23f97316'/%3E%3C/svg%3E",
+      "sizes": "128x128",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
