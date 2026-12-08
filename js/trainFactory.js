@@ -46,8 +46,8 @@ function createSoftHeadlightBeamTexture() {
   const ctx = canvas.getContext('2d');
 
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, 'rgba(254, 249, 195, 0.42)');
-  grad.addColorStop(0.45, 'rgba(254, 249, 195, 0.14)');
+  grad.addColorStop(0.0, 'rgba(254, 249, 195, 0.45)');
+  grad.addColorStop(0.45, 'rgba(254, 249, 195, 0.15)');
   grad.addColorStop(1.0, 'rgba(254, 249, 195, 0.0)');
 
   ctx.fillStyle = grad;
@@ -64,6 +64,7 @@ const SHARED_WHEEL_GEO = new THREE.CylinderGeometry(0.32, 0.32, 0.14, 14);
 SHARED_WHEEL_GEO.rotateX(Math.PI / 2);
 const SHARED_BOGIE_GEO = new THREE.BoxGeometry(1.42, 0.38, CAR_WIDTH - 0.38);
 const SHARED_SEAT_GEO = new THREE.BoxGeometry(0.36, 0.46, 0.42);
+const SHARED_HEADREST_GEO = new THREE.BoxGeometry(0.38, 0.14, 0.44);
 
 function createTrainCar({
   spec,
@@ -102,8 +103,8 @@ function createTrainCar({
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: spec.primaryColor,
-    roughness: 0.26,
-    metalness: 0.22
+    roughness: 0.24,
+    metalness: 0.24
   });
 
   const underframe = new THREE.Mesh(
@@ -123,11 +124,19 @@ function createTrainCar({
   upperRoofBody.castShadow = true;
   carGroup.add(upperRoofBody);
 
+  const roofCurveGeo = new THREE.CylinderGeometry(0.28, 0.28, CAR_LENGTH - 0.12, 14);
+  roofCurveGeo.rotateZ(Math.PI / 2);
+  [-CAR_WIDTH / 2 + 0.28, CAR_WIDTH / 2 - 0.28].forEach((rz) => {
+    const curveEdge = new THREE.Mesh(roofCurveGeo, bodyMat);
+    curveEdge.position.set(0, baseY + CAR_HEIGHT - 0.08, rz);
+    carGroup.add(curveEdge);
+  });
+
   const roofCrown = new THREE.Mesh(
-    new THREE.BoxGeometry(CAR_LENGTH - 0.14, 0.16, CAR_WIDTH - 0.36),
+    new THREE.BoxGeometry(CAR_LENGTH - 0.14, 0.16, CAR_WIDTH - 0.48),
     new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.35, metalness: 0.35 })
   );
-  roofCrown.position.set(0, baseY + CAR_HEIGHT + 0.06, 0);
+  roofCrown.position.set(0, baseY + CAR_HEIGHT + 0.08, 0);
   carGroup.add(roofCrown);
 
   [-1.45, 1.45].forEach((acX) => {
@@ -135,7 +144,7 @@ function createTrainCar({
       new THREE.BoxGeometry(1.25, 0.22, 1.45),
       new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.45, metalness: 0.45 })
     );
-    acUnit.position.set(acX, baseY + CAR_HEIGHT + 0.22, 0);
+    acUnit.position.set(acX, baseY + CAR_HEIGHT + 0.24, 0);
     carGroup.add(acUnit);
   });
 
@@ -160,11 +169,20 @@ function createTrainCar({
     color: isTHSR ? '#ea580c' : '#1d4ed8',
     roughness: 0.65
   });
+  const headrestMat = new THREE.MeshStandardMaterial({
+    color: '#f8fafc',
+    roughness: 0.5
+  });
+
   [-0.58, 0.58].forEach((sx) => {
     [-0.68, 0.68].forEach((sz) => {
       const seat = new THREE.Mesh(SHARED_SEAT_GEO, seatMat);
       seat.position.set(sx, baseY + 1.18, sz);
       carGroup.add(seat);
+
+      const headrest = new THREE.Mesh(SHARED_HEADREST_GEO, headrestMat);
+      headrest.position.set(sx, baseY + 1.44, sz);
+      carGroup.add(headrest);
     });
   });
 
@@ -178,7 +196,7 @@ function createTrainCar({
   const glassMat = new THREE.MeshStandardMaterial({
     color: '#0f172a',
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.44,
     roughness: 0.08,
     metalness: 0.85
   });
@@ -219,7 +237,17 @@ function createTrainCar({
     );
     gangway.position.set(-CAR_LENGTH / 2 - CAR_GAP / 2, baseY + CAR_HEIGHT / 2, 0);
     carGroup.add(gangway);
+
+    const bridgePlate = new THREE.Mesh(
+      new THREE.BoxGeometry(CAR_GAP + 0.24, 0.08, 1.15),
+      new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.75, roughness: 0.3 })
+    );
+    bridgePlate.position.set(-CAR_LENGTH / 2 - CAR_GAP / 2, baseY + 0.92, 0);
+    carGroup.add(bridgePlate);
   }
+
+  let beamMat = null;
+  let lampMat = null;
 
   if (isFront) {
     const isTilting = spec.code === 'PUYUMA' || spec.code === 'TAROKO';
@@ -249,6 +277,13 @@ function createTrainCar({
       carGroup.add(noseTip);
     }
 
+    const cowcatcher = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.34, CAR_WIDTH * 0.84),
+      new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.65, roughness: 0.4 })
+    );
+    cowcatcher.position.set(CAR_LENGTH / 2 + noseLength * 0.55, 0.42, 0);
+    carGroup.add(cowcatcher);
+
     const windshield = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.58, CAR_WIDTH * 0.7),
       new THREE.MeshStandardMaterial({ color: '#090d16', roughness: 0.1, metalness: 0.9 })
@@ -257,15 +292,22 @@ function createTrainCar({
     windshield.rotation.z = -0.38;
     carGroup.add(windshield);
 
-    const headLightMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
+    const dashGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.12, 0.95),
+      new THREE.MeshBasicMaterial({ color: '#38bdf8' })
+    );
+    dashGlow.position.set(CAR_LENGTH / 2 + noseLength * 0.25, baseY + CAR_HEIGHT * 0.54, 0);
+    carGroup.add(dashGlow);
+
+    lampMat = new THREE.MeshBasicMaterial({ color: '#fef9c3' });
     [-0.78, 0.78].forEach((hz) => {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.28), headLightMat);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.28), lampMat);
       lamp.position.set(CAR_LENGTH / 2 + noseLength * 0.64, baseY + 0.68, hz);
       carGroup.add(lamp);
     });
 
     const beamGeo = new THREE.ConeGeometry(1.85, 13, 20, 1, true);
-    const beamMat = new THREE.MeshBasicMaterial({
+    beamMat = new THREE.MeshBasicMaterial({
       map: SOFT_BEAM_TEX,
       color: isTHSR ? '#fef9c3' : '#e0f2fe',
       transparent: true,
@@ -279,8 +321,9 @@ function createTrainCar({
     carGroup.add(beam);
   }
 
+  let tailMat = null;
   if (isRear) {
-    const tailMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
+    tailMat = new THREE.MeshBasicMaterial({ color: '#ef4444' });
     [-0.78, 0.78].forEach((tz) => {
       const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.28), tailMat);
       tailLight.position.set(-CAR_LENGTH / 2 - 0.04, baseY + 0.75, tz);
@@ -289,6 +332,7 @@ function createTrainCar({
   }
 
   const doors = [];
+  const doorAlertLights = [];
   const doorMat = new THREE.MeshStandardMaterial({
     color: '#334155',
     metalness: 0.55,
@@ -308,8 +352,12 @@ function createTrainCar({
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.98, 1.72, 0.06), doorMat);
       const dWin = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.62, 0.07), doorWindowMat);
       dWin.position.y = 0.28;
-      doorGroup.add(leaf, dWin);
 
+      const alertMat = new THREE.MeshBasicMaterial({ color: '#1e293b' });
+      const alertBar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.08), alertMat);
+      alertBar.position.set(0, 0.78, sign * 0.01);
+
+      doorGroup.add(leaf, dWin, alertBar);
       doorGroup.position.set(dx, baseY + 0.96, dz);
       carGroup.add(doorGroup);
 
@@ -318,6 +366,7 @@ function createTrainCar({
         closedZ: dz,
         openZ: dz + sign * 0.3
       });
+      doorAlertLights.push(alertMat);
     });
   });
 
@@ -334,8 +383,17 @@ function createTrainCar({
   if (hasPantograph) {
     const pantoGroup = new THREE.Group();
     const pantoMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.18 });
+    const insulatorMat = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.25, metalness: 0.2 });
+
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 0.75), pantoMat);
     base.position.set(0, 0.07, 0);
+
+    [-0.32, 0.32].forEach((iz) => {
+      const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.14, 10), insulatorMat);
+      ins.position.set(0, 0.16, iz);
+      pantoGroup.add(ins);
+    });
+
     const arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.08), pantoMat);
     arm1.position.set(-0.22, 0.44, 0);
     arm1.rotation.z = -0.35;
@@ -345,11 +403,18 @@ function createTrainCar({
     const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 1.4), pantoMat);
     shoe.position.set(0, 0.8, 0);
     pantoGroup.add(base, arm1, arm2, shoe);
-    pantoGroup.position.set(0, baseY + CAR_HEIGHT + 0.12, 0);
+    pantoGroup.position.set(0, baseY + CAR_HEIGHT + 0.14, 0);
     carGroup.add(pantoGroup);
   }
 
-  return { group: carGroup, doors };
+  return {
+    group: carGroup,
+    doors,
+    doorAlertLights,
+    beamMat,
+    lampMat,
+    tailMat
+  };
 }
 
 export class TrainFactory {
@@ -368,6 +433,8 @@ export class TrainFactory {
         this.activeTrains.delete(id);
       }
     }
+
+    const pulseOn = Math.floor(performance.now() / 350) % 2 === 0;
 
     for (const train of liveTrainStates) {
       if (train.state === 'SCHEDULED') continue;
@@ -396,6 +463,24 @@ export class TrainFactory {
         d.mesh.position.z = d.closedZ + (d.openZ - d.closedZ) * entry.doorOpenProgress;
       });
 
+      const alertColor = train.doorsOpen
+        ? (pulseOn ? '#22c55e' : '#facc15')
+        : '#1e293b';
+      entry.doorAlertLights.forEach((mat) => {
+        mat.color.set(alertColor);
+      });
+
+      const isMoving = train.state === 'APPROACHING' || train.state === 'DEPARTING';
+      if (entry.beamMat) {
+        entry.beamMat.opacity = isMoving ? 0.58 : 0.22;
+      }
+      if (entry.lampMat) {
+        entry.lampMat.color.set(isMoving ? '#fef9c3' : '#fde047');
+      }
+      if (entry.tailMat) {
+        entry.tailMat.color.set(train.state === 'DEPARTING' ? '#ff2a2a' : '#b91c1c');
+      }
+
       entry.mesh.userData = { trainData: train };
     }
   }
@@ -404,6 +489,11 @@ export class TrainFactory {
     const spec = TRAIN_SPECS[train.model] || TRAIN_SPECS.EMU900;
     const trainGroup = new THREE.Group();
     const allDoors = [];
+    const allAlertLights = [];
+    let beamMat = null;
+    let lampMat = null;
+    let tailMat = null;
+
     const carCount = train.cars || spec.cars;
     const step = CAR_LENGTH + CAR_GAP;
     const totalSpan = (carCount - 1) * step;
@@ -422,7 +512,7 @@ export class TrainFactory {
         accent
       );
 
-      const { group: carGroup, doors } = createTrainCar({
+      const built = createTrainCar({
         spec,
         isFront,
         isRear,
@@ -430,14 +520,22 @@ export class TrainFactory {
         boardTexture: boardTex
       });
 
-      carGroup.position.x = totalSpan / 2 - i * step;
-      trainGroup.add(carGroup);
-      allDoors.push(...doors);
+      built.group.position.x = totalSpan / 2 - i * step;
+      trainGroup.add(built.group);
+      allDoors.push(...built.doors);
+      allAlertLights.push(...built.doorAlertLights);
+      if (built.beamMat) beamMat = built.beamMat;
+      if (built.lampMat) lampMat = built.lampMat;
+      if (built.tailMat) tailMat = built.tailMat;
     }
 
     return {
       mesh: trainGroup,
       doors: allDoors,
+      doorAlertLights: allAlertLights,
+      beamMat,
+      lampMat,
+      tailMat,
       doorOpenProgress: 0
     };
   }

@@ -338,6 +338,7 @@ if (clockEl && thsrListEl && traListEl) {
       }
       soundEngine.updateFromTrains(latestStates);
       stationScene.syncPlatformDoors(latestStates, dt);
+      stationScene.updateDynamicPIDS(latestStates);
       stationScene.render();
       requestAnimationFrame(animate3D);
     };

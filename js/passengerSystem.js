@@ -15,29 +15,36 @@ export class PassengerSystem {
 
     const headGeo = new THREE.SphereGeometry(0.18, 10, 8);
     const torsoGeo = new THREE.BoxGeometry(0.42, 0.52, 0.24);
-    const legsGeo = new THREE.BoxGeometry(0.36, 0.56, 0.22);
+    const singleLegGeo = new THREE.BoxGeometry(0.15, 0.54, 0.16);
     const armGeo = new THREE.BoxGeometry(0.12, 0.46, 0.14);
-    const luggageGeo = new THREE.BoxGeometry(0.32, 0.38, 0.24);
+    const luggageGeo = new THREE.BoxGeometry(0.32, 0.36, 0.22);
+    const wheelGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.05, 8);
+    wheelGeo.rotateX(Math.PI / 2);
 
     const neutralMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 });
     const skinMat = new THREE.MeshStandardMaterial({ color: '#f1c27d', roughness: 0.65 });
     const pantsMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.75 });
     const luggageMat = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.4, metalness: 0.3 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.5 });
 
     this.headMesh = new THREE.InstancedMesh(headGeo, skinMat, PASSENGER_COUNT);
     this.torsoMesh = new THREE.InstancedMesh(torsoGeo, neutralMat, PASSENGER_COUNT);
-    this.legsMesh = new THREE.InstancedMesh(legsGeo, pantsMat, PASSENGER_COUNT);
+    this.leftLegMesh = new THREE.InstancedMesh(singleLegGeo, pantsMat, PASSENGER_COUNT);
+    this.rightLegMesh = new THREE.InstancedMesh(singleLegGeo, pantsMat, PASSENGER_COUNT);
     this.leftArmMesh = new THREE.InstancedMesh(armGeo, neutralMat, PASSENGER_COUNT);
     this.rightArmMesh = new THREE.InstancedMesh(armGeo, neutralMat, PASSENGER_COUNT);
     this.luggageMesh = new THREE.InstancedMesh(luggageGeo, luggageMat, PASSENGER_COUNT);
+    this.luggageWheelMesh = new THREE.InstancedMesh(wheelGeo, wheelMat, PASSENGER_COUNT);
 
     [
       this.headMesh,
       this.torsoMesh,
-      this.legsMesh,
+      this.leftLegMesh,
+      this.rightLegMesh,
       this.leftArmMesh,
       this.rightArmMesh,
-      this.luggageMesh
+      this.luggageMesh,
+      this.luggageWheelMesh
     ].forEach((m) => {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.parentGroup.add(m);
@@ -46,12 +53,15 @@ export class PassengerSystem {
     const staffTorsoGeo = new THREE.BoxGeometry(0.45, 0.56, 0.26);
     const staffHeadGeo = new THREE.SphereGeometry(0.18, 10, 8);
     const staffArmGeo = new THREE.BoxGeometry(0.13, 0.48, 0.15);
+    const batonGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.52, 8);
+
     const staffTorsoMat = new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.45 });
     const staffVestMat = new THREE.MeshStandardMaterial({
       color: '#facc15',
       emissive: '#eab308',
       emissiveIntensity: 0.25
     });
+    const batonMat = new THREE.MeshBasicMaterial({ color: '#fb7185' });
 
     this.staffHeadMesh = new THREE.InstancedMesh(staffHeadGeo, skinMat, STAFF_COUNT);
     this.staffTorsoMesh = new THREE.InstancedMesh(staffTorsoGeo, staffTorsoMat, STAFF_COUNT);
@@ -62,13 +72,15 @@ export class PassengerSystem {
     );
     this.staffLeftArmMesh = new THREE.InstancedMesh(staffArmGeo, staffTorsoMat, STAFF_COUNT);
     this.staffRightArmMesh = new THREE.InstancedMesh(staffArmGeo, staffTorsoMat, STAFF_COUNT);
+    this.staffBatonMesh = new THREE.InstancedMesh(batonGeo, batonMat, STAFF_COUNT);
 
     [
       this.staffHeadMesh,
       this.staffTorsoMesh,
       this.staffVestMesh,
       this.staffLeftArmMesh,
-      this.staffRightArmMesh
+      this.staffRightArmMesh,
+      this.staffBatonMesh
     ].forEach((m) => {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.parentGroup.add(m);
@@ -191,13 +203,32 @@ export class PassengerSystem {
       const bob = Math.abs(Math.sin(p.phase)) * 0.05 * h;
       const yaw = Math.atan2(p.vx, p.vz);
       const baseY = p.floorY + bob;
+      const strideAngle = Math.sin(p.phase) * 0.52;
       const armSwing = Math.sin(p.phase) * 0.55;
 
-      this.dummy.position.set(p.x, baseY + 0.28 * h, p.z);
-      this.dummy.rotation.set(0, yaw, 0);
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      const legOffset = 0.1;
+
+      this.dummy.position.set(
+        p.x + cosY * legOffset,
+        baseY + 0.28 * h,
+        p.z - sinY * legOffset
+      );
+      this.dummy.rotation.set(strideAngle, yaw, 0);
       this.dummy.scale.set(1, h, 1);
       this.dummy.updateMatrix();
-      this.legsMesh.setMatrixAt(i, this.dummy.matrix);
+      this.leftLegMesh.setMatrixAt(i, this.dummy.matrix);
+
+      this.dummy.position.set(
+        p.x - cosY * legOffset,
+        baseY + 0.28 * h,
+        p.z + sinY * legOffset
+      );
+      this.dummy.rotation.set(-strideAngle, yaw, 0);
+      this.dummy.scale.set(1, h, 1);
+      this.dummy.updateMatrix();
+      this.rightLegMesh.setMatrixAt(i, this.dummy.matrix);
 
       this.dummy.position.set(p.x, baseY + 0.82 * h, p.z);
       this.dummy.rotation.set(0, yaw, 0);
@@ -211,10 +242,7 @@ export class PassengerSystem {
       this.dummy.updateMatrix();
       this.headMesh.setMatrixAt(i, this.dummy.matrix);
 
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
       const sideOffset = 0.27;
-
       this.dummy.position.set(
         p.x + cosY * sideOffset,
         baseY + 0.82 * h,
@@ -241,21 +269,31 @@ export class PassengerSystem {
         this.dummy.position.set(backX, baseY + 0.78 * h, backZ);
         this.dummy.rotation.set(0, yaw, 0);
         this.dummy.scale.set(1, h, 1);
+        this.dummy.updateMatrix();
+        this.luggageMesh.setMatrixAt(i, this.dummy.matrix);
+
+        this.dummy.position.set(backX, baseY + 0.56 * h, backZ);
+        this.dummy.scale.set(1, 1, 1);
+        this.dummy.updateMatrix();
+        this.luggageWheelMesh.setMatrixAt(i, this.dummy.matrix);
       } else {
         this.dummy.position.set(p.x, -50, p.z);
         this.dummy.scale.set(0.001, 0.001, 0.001);
+        this.dummy.updateMatrix();
+        this.luggageMesh.setMatrixAt(i, this.dummy.matrix);
+        this.luggageWheelMesh.setMatrixAt(i, this.dummy.matrix);
       }
-      this.dummy.updateMatrix();
-      this.luggageMesh.setMatrixAt(i, this.dummy.matrix);
     }
 
     this.dummy.scale.set(1, 1, 1);
-    this.legsMesh.instanceMatrix.needsUpdate = true;
+    this.leftLegMesh.instanceMatrix.needsUpdate = true;
+    this.rightLegMesh.instanceMatrix.needsUpdate = true;
     this.torsoMesh.instanceMatrix.needsUpdate = true;
     this.headMesh.instanceMatrix.needsUpdate = true;
     this.leftArmMesh.instanceMatrix.needsUpdate = true;
     this.rightArmMesh.instanceMatrix.needsUpdate = true;
     this.luggageMesh.instanceMatrix.needsUpdate = true;
+    this.luggageWheelMesh.instanceMatrix.needsUpdate = true;
 
     for (let s = 0; s < STAFF_COUNT; s++) {
       const st = this.staffList[s];
@@ -294,14 +332,21 @@ export class PassengerSystem {
       this.dummy.updateMatrix();
       this.staffLeftArmMesh.setMatrixAt(s, this.dummy.matrix);
 
-      this.dummy.position.set(
-        st.x - cosY * sideOffset,
-        baseY + 0.84,
-        st.z + sinY * sideOffset
-      );
+      const rightArmX = st.x - cosY * sideOffset;
+      const rightArmZ = st.z + sinY * sideOffset;
+      this.dummy.position.set(rightArmX, baseY + 0.84, rightArmZ);
       this.dummy.rotation.set(-armSwing, yaw, 0);
       this.dummy.updateMatrix();
       this.staffRightArmMesh.setMatrixAt(s, this.dummy.matrix);
+
+      this.dummy.position.set(
+        rightArmX + sinY * 0.22,
+        baseY + 0.98,
+        rightArmZ + cosY * 0.22
+      );
+      this.dummy.rotation.set(0.85 + Math.sin(st.phase * 1.5) * 0.25, yaw, 0);
+      this.dummy.updateMatrix();
+      this.staffBatonMesh.setMatrixAt(s, this.dummy.matrix);
     }
 
     this.staffTorsoMesh.instanceMatrix.needsUpdate = true;
@@ -309,5 +354,6 @@ export class PassengerSystem {
     this.staffHeadMesh.instanceMatrix.needsUpdate = true;
     this.staffLeftArmMesh.instanceMatrix.needsUpdate = true;
     this.staffRightArmMesh.instanceMatrix.needsUpdate = true;
+    this.staffBatonMesh.instanceMatrix.needsUpdate = true;
   }
 }

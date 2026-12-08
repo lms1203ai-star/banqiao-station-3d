@@ -30,7 +30,7 @@ export class PlayerController {
     this.pendingBoardTrainId = null;
 
     this.boardedTrainId = null;
-    this.boardedOffset = new THREE.Vector3(0, 1.8, 0);
+    this.boardedOffset = new THREE.Vector3(0, 2.02, 0);
 
     this.lastGateToastTime = 0;
 
@@ -119,8 +119,8 @@ export class PlayerController {
         exitBtn?.classList.remove('hidden-el');
         const tData = this.trainFactory?.activeTrains.get(this.boardedTrainId)?.mesh.userData?.trainData;
         statusText.textContent = tData
-          ? `搭乘中：${tData.modelName} #${tData.trainNo}（往 ${tData.destination}）`
-          : '列車搭乘中';
+          ? `客艙搭乘中：${tData.modelName} #${tData.trainNo}（往 ${tData.destination}）· 滑動可環顧窗外`
+          : '列車客艙搭乘中';
       } else {
         exitBtn?.classList.add('hidden-el');
         statusText.textContent = '第一人稱乘客模式 · 搖桿移動 / 滑動轉頭 / 點擊地板或列車走過去';
@@ -186,14 +186,14 @@ export class PlayerController {
 
   _bindFPSTouchLookAndTap() {
     this.domElement.addEventListener('pointerdown', (e) => {
-      if (this.mode !== 'FPS' || this.boardedTrainId) return;
+      if (this.mode !== 'FPS') return;
       this.lookPointerId = e.pointerId;
       this.lastLookPos = { x: e.clientX, y: e.clientY };
       this.lookMoved = false;
     });
 
     this.domElement.addEventListener('pointermove', (e) => {
-      if (this.mode !== 'FPS' || this.boardedTrainId || e.pointerId !== this.lookPointerId) return;
+      if (this.mode !== 'FPS' || e.pointerId !== this.lookPointerId) return;
       const dx = e.clientX - this.lastLookPos.x;
       const dy = e.clientY - this.lastLookPos.y;
       if (Math.hypot(dx, dy) > 4) {
@@ -207,11 +207,11 @@ export class PlayerController {
     });
 
     this.domElement.addEventListener('pointerup', (e) => {
-      if (this.mode !== 'FPS' || this.boardedTrainId || e.pointerId !== this.lookPointerId) return;
+      if (this.mode !== 'FPS' || e.pointerId !== this.lookPointerId) return;
       const wasTap = !this.lookMoved;
       this.lookPointerId = null;
 
-      if (wasTap) {
+      if (wasTap && !this.boardedTrainId) {
         this._handleFPSTapNavigate(e.clientX, e.clientY);
       }
     });
@@ -365,7 +365,7 @@ export class PlayerController {
     }
 
     this.boardedTrainId = trainId;
-    this.boardedOffset.set(0, 1.85, 0);
+    this.boardedOffset.set(0, 2.02, 0);
     this._updateUIState();
   }
 

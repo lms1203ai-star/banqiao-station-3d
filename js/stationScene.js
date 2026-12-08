@@ -32,14 +32,22 @@ export const FLOOR_MODE_LABELS = {
   B1_ONLY: 'B1 穿堂層'
 };
 
-function createTerrazzoTileTexture(baseHex = '#3b4659', lineHex = '#232c3d') {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
+function createTerrazzoTileMaps(baseHex = '#3b4659', lineHex = '#232c3d') {
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = 256;
+  colorCanvas.height = 256;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = 256;
+  bumpCanvas.height = 256;
+  const bCtx = bumpCanvas.getContext('2d');
 
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 256, 256);
+
+  bCtx.fillStyle = '#969696';
+  bCtx.fillRect(0, 0, 256, 256);
 
   for (let i = 0; i < 720; i++) {
     const x = Math.random() * 256;
@@ -49,50 +57,126 @@ function createTerrazzoTileTexture(baseHex = '#3b4659', lineHex = '#232c3d') {
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+
+    bCtx.fillStyle = i % 2 === 0 ? '#b8b8b8' : '#747474';
+    bCtx.beginPath();
+    bCtx.arc(x, y, r, 0, Math.PI * 2);
+    bCtx.fill();
   }
 
   ctx.strokeStyle = lineHex;
   ctx.lineWidth = 2;
+  bCtx.strokeStyle = '#282828';
+  bCtx.lineWidth = 3;
+
   for (let p = 0; p <= 256; p += 64) {
     ctx.beginPath();
     ctx.moveTo(p, 0);
     ctx.lineTo(p, 256);
     ctx.stroke();
-
     ctx.beginPath();
     ctx.moveTo(0, p);
     ctx.lineTo(256, p);
     ctx.stroke();
+
+    bCtx.beginPath();
+    bCtx.moveTo(p, 0);
+    bCtx.lineTo(p, 256);
+    bCtx.stroke();
+    bCtx.beginPath();
+    bCtx.moveTo(0, p);
+    bCtx.lineTo(256, p);
+    bCtx.stroke();
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, bumpMap };
 }
 
-function createBallastTexture() {
+function createBallastMaps() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = 256;
+  bumpCanvas.height = 256;
+  const bCtx = bumpCanvas.getContext('2d');
+
   ctx.fillStyle = '#1c2331';
   ctx.fillRect(0, 0, 256, 256);
+  bCtx.fillStyle = '#555555';
+  bCtx.fillRect(0, 0, 256, 256);
 
   const tones = ['#334155', '#475569', '#1e293b', '#64748b'];
+  const bumpTones = ['#b0b0b0', '#d8d8d8', '#606060', '#f0f0f0'];
+
   for (let i = 0; i < 1500; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const w = 3.2;
+    const h = 2.5;
     ctx.fillStyle = tones[i % tones.length];
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3.2, 2.5);
+    ctx.fillRect(x, y, w, h);
+
+    bCtx.fillStyle = bumpTones[i % bumpTones.length];
+    bCtx.fillRect(x, y, w, h);
   }
 
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(36, 1);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(36, 1);
+
+  return { map, bumpMap };
+}
+
+function createContactShadowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(2, 6, 23, 0.72)');
+  grad.addColorStop(0.65, 'rgba(2, 6, 23, 0.28)');
+  grad.addColorStop(1.0, 'rgba(2, 6, 23, 0.0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+const CONTACT_SHADOW_TEX = createContactShadowTexture();
+
+function addContactShadow(parent, x, y, z, widthX, depthZ) {
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: CONTACT_SHADOW_TEX,
+    transparent: true,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(widthX, depthZ), shadowMat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y + 0.008, z);
+  parent.add(mesh);
 }
 
 function createStationSignTexture(titleZh, subEn, accentHex) {
@@ -145,6 +229,89 @@ function createTrackBadgeTexture(trackCode, dirText, accentHex) {
   ctx.font = 'bold 28px "Noto Sans TC", sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText(dirText, 122, 66);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createDynamicPIDSController(operator, accentHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 384;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  const renderTrains = (trains = []) => {
+    ctx.fillStyle = '#060a13';
+    ctx.fillRect(0, 0, 384, 128);
+
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(0, 0, 384, 24);
+    ctx.fillStyle = '#090d16';
+    ctx.font = 'bold 14px "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(operator === 'THSR' ? 'THSR 高鐵即時月台動態' : 'TRA 台鐵即時月台動態', 12, 12);
+
+    const topTwo = trains.slice(0, 2);
+    if (topTwo.length === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+      ctx.fillText('目前無進站列車 · 準點運行中', 14, 74);
+    } else {
+      topTwo.forEach((t, idx) => {
+        const y = 50 + idx * 42;
+        ctx.fillStyle = accentHex;
+        ctx.font = 'bold 18px sans-serif';
+        ctx.fillText(`#${t.trainNo}`, 12, y);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 18px "Noto Sans TC", sans-serif';
+        ctx.fillText(`往${t.destination} (${t.track})`, 82, y);
+
+        ctx.fillStyle = t.doorsOpen ? '#86efac' : '#fde047';
+        ctx.font = 'bold 16px "Noto Sans TC", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(t.stateLabel, 372, y);
+        ctx.textAlign = 'left';
+      });
+    }
+
+    texture.needsUpdate = true;
+  };
+
+  renderTrains([]);
+  return { texture, renderTrains };
+}
+
+function createMetroTransferSignTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#090f1d';
+  ctx.fillRect(0, 0, 512, 128);
+
+  ctx.fillStyle = '#0056a4';
+  ctx.fillRect(14, 24, 224, 80);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BL 板南線轉乘', 126, 52);
+  ctx.font = '600 15px sans-serif';
+  ctx.fillText('台北車站 / 頂埔', 126, 80);
+
+  ctx.fillStyle = '#f4b400';
+  ctx.fillRect(274, 24, 224, 80);
+  ctx.fillStyle = '#090d16';
+  ctx.font = 'bold 24px "Noto Sans TC", sans-serif';
+  ctx.fillText('Y 環狀線轉乘', 386, 52);
+  ctx.font = '600 15px sans-serif';
+  ctx.fillText('新埔民生 / 板新', 386, 80);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -278,6 +445,10 @@ export class StationScene {
     };
     this.platformDoorOpenState = { '1B': 0, '1A': 0, '2A': 0, '2B': 0 };
 
+    this.thsrPidsControllers = [];
+    this.traPidsControllers = [];
+    this._lastPidsRenderTime = 0;
+
     this._setupLights();
     this._buildB2TracksAndPlatforms();
     this._buildB2CeilingAndLighting();
@@ -356,8 +527,13 @@ export class StationScene {
     slab.receiveShadow = true;
     this.b2Group.add(slab);
 
-    const ballastTex = createBallastTexture();
-    const ballastMat = new THREE.MeshStandardMaterial({ map: ballastTex, roughness: 0.92 });
+    const ballastMaps = createBallastMaps();
+    const ballastMat = new THREE.MeshStandardMaterial({
+      map: ballastMaps.map,
+      bumpMap: ballastMaps.bumpMap,
+      bumpScale: 0.05,
+      roughness: 0.9
+    });
     const ballastGeo = new THREE.BoxGeometry(length + 20, 0.14, 2.75);
 
     const railMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.88, roughness: 0.18 });
@@ -411,8 +587,9 @@ export class StationScene {
       });
     });
 
-    const platTileTex = createTerrazzoTileTexture('#445266', '#2b3647');
-    platTileTex.repeat.set(28, 2);
+    const platTileMaps = createTerrazzoTileMaps('#445266', '#2b3647');
+    platTileMaps.map.repeat.set(28, 2);
+    platTileMaps.bumpMap.repeat.set(28, 2);
 
     const vendingBodyMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', metalness: 0.4, roughness: 0.35 });
     const vendingDisplayMat = new THREE.MeshBasicMaterial({ color: '#bae6fd' });
@@ -436,7 +613,13 @@ export class StationScene {
 
       const body = new THREE.Mesh(
         new THREE.BoxGeometry(length - 12, platHeight, platWidth),
-        new THREE.MeshStandardMaterial({ map: platTileTex, roughness: 0.38, metalness: 0.14 })
+        new THREE.MeshStandardMaterial({
+          map: platTileMaps.map,
+          bumpMap: platTileMaps.bumpMap,
+          bumpScale: 0.035,
+          roughness: 0.38,
+          metalness: 0.14
+        })
       );
       body.position.set(0, b2TrackY + platHeight / 2, zCenter);
       body.receiveShadow = true;
@@ -470,6 +653,8 @@ export class StationScene {
         pillar.castShadow = true;
         group.add(pillar);
 
+        addContactShadow(group, x, b2PlatformY, zCenter, 1.35, 1.35);
+
         const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, platWidth + 3.2), pillarMat);
         arm.position.set(x, b2TrackY + 4.4, zCenter);
         group.add(arm);
@@ -481,6 +666,7 @@ export class StationScene {
         const bin = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.85, 0.85), binMat);
         bin.position.set(x - 0.65, b2PlatformY + 0.43, zCenter);
         group.add(bin);
+        addContactShadow(group, x - 0.65, b2PlatformY, zCenter, 0.9, 1.1);
       }
 
       const benchMat = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.4, roughness: 0.35 });
@@ -489,6 +675,7 @@ export class StationScene {
         bench.position.set(x, b2PlatformY + 0.24, zCenter);
         bench.castShadow = true;
         group.add(bench);
+        addContactShadow(group, x, b2PlatformY, zCenter, 2.9, 1.05);
       }
 
       [-12, 12].forEach((vx) => {
@@ -500,6 +687,8 @@ export class StationScene {
         const vmWin = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.15, 0.89), vendingDisplayMat);
         vmWin.position.set(vx, b2PlatformY + 1.15, zCenter);
         group.add(vmWin);
+
+        addContactShadow(group, vx, b2PlatformY, zCenter, 1.45, 1.2);
       });
 
       const signTex = createStationSignTexture(labelZh, subEn, accentColor);
@@ -515,6 +704,18 @@ export class StationScene {
       sign.position.set(0, b2PlatformY + 3.15, zCenter);
       sign.userData = { platformLabel: labelZh };
       group.add(sign);
+
+      const pidsCtrl = createDynamicPIDSController(isTHSR ? 'THSR' : 'TRA', accentColor);
+      if (isTHSR) this.thsrPidsControllers.push(pidsCtrl);
+      else this.traPidsControllers.push(pidsCtrl);
+
+      const pidsMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 1.05, 0.18),
+        new THREE.MeshBasicMaterial({ map: pidsCtrl.texture })
+      );
+      pidsMesh.position.set(10, b2PlatformY + 3.15, zCenter);
+      pidsMesh.userData = { platformLabel: `${labelZh} 動態 PIDS` };
+      group.add(pidsMesh);
 
       const badgeATex = createTrackBadgeTexture(trackA, dirA, accentColor);
       const badgeBTex = createTrackBadgeTexture(trackB, dirB, accentColor);
@@ -653,11 +854,14 @@ export class StationScene {
   _buildB1Concourse() {
     const { length, width, b1FloorY } = STATION_DIMS;
 
-    const concourseTileTex = createTerrazzoTileTexture('#2d3c52', '#1d2738');
-    concourseTileTex.repeat.set(32, 16);
+    const concourseTileMaps = createTerrazzoTileMaps('#2d3c52', '#1d2738');
+    concourseTileMaps.map.repeat.set(32, 16);
+    concourseTileMaps.bumpMap.repeat.set(32, 16);
 
     const floorMat = new THREE.MeshStandardMaterial({
-      map: concourseTileTex,
+      map: concourseTileMaps.map,
+      bumpMap: concourseTileMaps.bumpMap,
+      bumpScale: 0.03,
       roughness: 0.32,
       metalness: 0.2,
       transparent: true,
@@ -722,6 +926,8 @@ export class StationScene {
         const screen = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.72), tvmScreenMat);
         screen.position.set(-21.45, b1FloorY + 1.5, zOff + (i - 1.5) * 1.25);
         this.b1Group.add(screen);
+
+        addContactShadow(this.b1Group, -22, b1FloorY + 0.3, zOff + (i - 1.5) * 1.25, 1.4, 1.25);
       }
     });
 
@@ -740,6 +946,21 @@ export class StationScene {
     concourseBoard.position.set(-12, b1FloorY + 3.2, 0);
     concourseBoard.userData = { platformLabel: 'B1 穿堂大型時刻看板' };
     this.b1Group.add(concourseBoard);
+
+    const metroTex = createMetroTransferSignTexture();
+    const metroSignMat = new THREE.MeshStandardMaterial({
+      map: metroTex,
+      emissiveMap: metroTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0.5,
+      transparent: true,
+      opacity: 0.95
+    });
+    this.b1Materials.push(metroSignMat);
+
+    const metroSign = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.35, 5.4), metroSignMat);
+    metroSign.position.set(4, b1FloorY + 3.45, 0);
+    this.b1Group.add(metroSign);
 
     const stairMat = new THREE.MeshStandardMaterial({
       color: '#64748b',
@@ -786,8 +1007,22 @@ export class StationScene {
         const col = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.3, 1.15), colMat);
         col.position.set(x, b1FloorY + 2.45, z);
         this.b1Group.add(col);
+        addContactShadow(this.b1Group, x, b1FloorY + 0.3, z, 1.65, 1.65);
       });
     }
+  }
+
+  updateDynamicPIDS(liveTrains = []) {
+    const now = performance.now();
+    if (now - this._lastPidsRenderTime < 400) return;
+    this._lastPidsRenderTime = now;
+
+    const activeOrUpcoming = liveTrains.filter((t) => t.state !== 'DEPARTING');
+    const thsrTrains = activeOrUpcoming.filter((t) => t.operator === 'THSR');
+    const traTrains = activeOrUpcoming.filter((t) => t.operator === 'TRA');
+
+    this.thsrPidsControllers.forEach((ctrl) => ctrl.renderTrains(thsrTrains));
+    this.traPidsControllers.forEach((ctrl) => ctrl.renderTrains(traTrains));
   }
 
   syncPlatformDoors(liveTrains = [], dt = 0.016) {

@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>板橋車站 3D 雙鐵即時模擬器 v3 | Banqiao Station 3D</title>
+  <title>板橋車站 3D 雙鐵即時模擬器 v4 | Banqiao Station 3D</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
@@ -19,23 +19,19 @@
   </script>
 </head>
 <body>
-  <!-- 3D 渲染畫布容器 -->
   <div id="canvas-container"></div>
 
-  <!-- 第一人稱狀態與搭車提示條 -->
   <div id="fps-banner" class="fps-banner hidden-el">
     <span id="fps-status-text">第一人稱乘客模式 · 搖桿移動 / 滑動轉頭 / 點擊地板或列車走過去</span>
     <button id="btn-exit-train" class="mini-action-btn hidden-el">下車回月台</button>
   </div>
 
-  <!-- 第一人稱左下虛擬搖桿 -->
   <div id="joystick-zone" class="joystick-zone hidden-el" aria-label="虛擬移動搖桿">
     <div id="joystick-base" class="joystick-base">
       <div id="joystick-knob" class="joystick-knob"></div>
     </div>
   </div>
 
-  <!-- 頂部狀態列：時間、模式切換、TDX 設定 -->
   <header class="hud-top">
     <div class="station-title">
       <span class="station-code">板橋 BANQIAO</span>
@@ -56,7 +52,6 @@
     </div>
   </header>
 
-  <!-- 雙鐵即時列車動態監控面板（可收合，保留 3D 觀賞視野） -->
   <main class="hud-board-wrapper compact" id="board-panel">
     <section class="board-card thsr-board">
       <div class="board-header">
@@ -75,7 +70,6 @@
     </section>
   </main>
 
-  <!-- 點擊列車後彈出的資訊卡片 -->
   <aside id="train-inspector-card" class="inspector-card hidden-el" aria-live="polite">
     <div class="inspector-top">
       <div>
@@ -91,7 +85,6 @@
     </div>
   </aside>
 
-  <!-- 底部操作列 -->
   <footer class="hud-bottom">
     <button class="nav-pill active" id="btn-view-god">上帝視角</button>
     <button class="nav-pill" id="btn-follow-train">跟隨列車</button>
@@ -101,7 +94,6 @@
     <button class="nav-pill" id="btn-open-big-board">放大看板</button>
   </footer>
 
-  <!-- 放大版站內即時時刻表 Modal -->
   <dialog id="big-board-dialog" class="glass-dialog big-dialog">
     <div class="big-dialog-header">
       <h3>板橋車站 B1 / B2 即時數位時刻看板</h3>
@@ -125,7 +117,6 @@
     </div>
   </dialog>
 
-  <!-- TDX API 設定彈窗 -->
   <dialog id="tdx-dialog" class="glass-dialog">
     <form method="dialog">
       <h3>TDX 運輸資料即時同步設定</h3>
