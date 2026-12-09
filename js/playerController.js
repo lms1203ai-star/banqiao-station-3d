@@ -3,15 +3,14 @@ import { STATION_DIMS } from './stationScene.js';
 
 const B1_GROUND_Y = STATION_DIMS.b1FloorY + 0.3;
 const B2_PLATFORM_Y = STATION_DIMS.b2PlatformY;
-const BOY_FOCUS_OFFSET = 0.92;
+const BOY_FOCUS_OFFSET = 0.95;
 const FPS_EYE_OFFSET = 1.24;
 const CABIN_SEAT_OFFSET = 1.62;
 
-// 確保第三人稱能完整看到小小鐵道迷全身的安全距離範圍
-const MIN_CAM_DIST = 2.25;
-const MAX_CAM_DIST = 6.4;
-const DEFAULT_CAM_DIST = 4.35;
-const DEFAULT_PITCH = 0.28;
+const MIN_CAM_DIST = 2.4;
+const MAX_CAM_DIST = 6.2;
+const DEFAULT_CAM_DIST = 4.4;
+const DEFAULT_PITCH = 0.26;
 
 function normalizeAngle(rad) {
   let a = rad;
@@ -28,15 +27,14 @@ function lerpAngle(current, target, alpha) {
 function createLittleRailfanMesh() {
   const root = new THREE.Group();
 
-  // 腳下柔和發光辨識環：讓小朋友在人潮與月台中一眼認出操作的小鐵道迷
   const ringMat = new THREE.MeshBasicMaterial({
     color: '#38bdf8',
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.82,
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 32), ringMat);
+  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 32), ringMat);
   footRing.rotation.x = -Math.PI / 2;
   footRing.position.set(0, 0.025, 0);
   root.add(footRing);
@@ -48,7 +46,7 @@ function createLittleRailfanMesh() {
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), innerDiscMat);
+  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.34, 32), innerDiscMat);
   footDisc.rotation.x = -Math.PI / 2;
   footDisc.position.set(0, 0.022, 0);
   root.add(footDisc);
@@ -180,15 +178,16 @@ export class PlayerController {
     this.domElement = stationScene.renderer.domElement;
 
     this.perspective = 'THIRD_PERSON';
-    // 'TAIL_LOCK' (尾隨鎖定) | 'FREE_ORBIT' (自由環視＋目標點鎖定)
     this.thirdPersonFollowMode = 'TAIL_LOCK';
 
     this.followTrainMode = false;
     this.followedTrainId = null;
 
-    this.playerPos = new THREE.Vector3(-6, B1_GROUND_Y, 17.5);
-    this.characterYaw = Math.PI / 2;
-    this.yaw = -Math.PI / 2;
+    // 出生在 B1 穿堂開闊走道（避開閘門列與柱子）
+    this.playerPos = new THREE.Vector3(0, B1_GROUND_Y, 6);
+    // 角色面向 +Z（朝向穿堂前方／月台方向），鏡頭位於角色後方 -Z（當 lookYaw = 0 時）
+    this.characterYaw = 0;
+    this.lookYaw = 0;
     this.pitch = DEFAULT_PITCH;
     this.thirdPersonDistance = DEFAULT_CAM_DIST;
     this.currentCamDistance = DEFAULT_CAM_DIST;
@@ -196,8 +195,8 @@ export class PlayerController {
     this.recenterTimer = 0;
     this.manualLookCooldown = 0;
 
-    this.walkSpeed = 6.2;
-    this.sprintSpeed = 11.2;
+    this.walkSpeed = 6.5;
+    this.sprintSpeed = 11.5;
     this.isSprinting = false;
 
     this.animPhase = 0;
@@ -234,13 +233,27 @@ export class PlayerController {
     this._updateUIState();
   }
 
+  // 取得鏡頭「向前看」的水平單位向量（與角色面向一致）
+  _getCameraForwardXZ() {
+    const fx = Math.sin(this.lookYaw);
+    const fz = Math.cos(this.lookYaw);
+    return { fx, fz };
+  }
+
+  // 取得鏡頭「向右」的水平單位向量
+  _getCameraRightXZ() {
+    const rx = Math.cos(this.lookYaw);
+    const rz = -Math.sin(this.lookYaw);
+    return { rx, rz };
+  }
+
   togglePerspective() {
     this.perspective = this.perspective === 'THIRD_PERSON' ? 'FIRST_PERSON' : 'THIRD_PERSON';
     this.followTrainMode = false;
     this.followedTrainId = null;
     this.controls.enabled = false;
     if (this.perspective === 'FIRST_PERSON') {
-      this.yaw = normalizeAngle(this.characterYaw + Math.PI);
+      this.lookYaw = this.characterYaw;
       this.pitch = 0.04;
     } else {
       this.recenterCameraBehindCharacter(true);
@@ -265,12 +278,11 @@ export class PlayerController {
 
   recenterCameraBehindCharacter(instant = false) {
     if (this.perspective === 'FIRST_PERSON') {
-      this.yaw = normalizeAngle(this.characterYaw + Math.PI);
+      this.lookYaw = this.characterYaw;
       this.pitch = 0.04;
     } else {
-      const targetCamYaw = normalizeAngle(this.characterYaw + Math.PI);
       if (instant) {
-        this.yaw = targetCamYaw;
+        this.lookYaw = this.characterYaw;
         this.pitch = DEFAULT_PITCH;
         this.currentCamDistance = this.thirdPersonDistance;
       } else {
@@ -337,8 +349,8 @@ export class PlayerController {
     const midY = (B1_GROUND_Y + B2_PLATFORM_Y) / 2;
     const onB1 = this.playerPos.y > midY;
     this.playerPos.y = onB1 ? B2_PLATFORM_Y : B1_GROUND_Y;
-    this.playerPos.x = 20;
-    this.playerPos.z = onB1 ? 15.5 : 17.5;
+    this.playerPos.x = 18;
+    this.playerPos.z = onB1 ? 15.5 : 6;
     this.recenterCameraBehindCharacter(true);
     this._setBannerText(onB1 ? '已抵達 B2 雙鐵月台層' : '已返回 B1 穿堂層');
     this._applyCamera(1, 0.016);
@@ -470,7 +482,7 @@ export class PlayerController {
       } else if (this.perspective === 'FIRST_PERSON') {
         this._setBannerText('第一人稱小男孩視角 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭');
       } else if (this.thirdPersonFollowMode === 'TAIL_LOCK') {
-        this._setBannerText('尾隨鎖定 · 轉彎時鏡頭自動跟轉至身後（點「回正視角」立即對齊）');
+        this._setBannerText('尾隨鎖定 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭');
       } else {
         this._setBannerText('自由環視 · 鎖定小鐵道迷為中心，右半螢幕可自由旋轉看列車');
       }
@@ -519,8 +531,8 @@ export class PlayerController {
     const dynRing = document.getElementById('dynamic-joystick-ring');
     const dynKnob = document.getElementById('dynamic-joystick-knob');
     const maxRadius = 42;
-    const joyDeadZone = 5;
-    const lookDeadZone = 3.5;
+    const joyDeadZone = 4;
+    const lookDeadZone = 3;
 
     const positionJoystick = (clientX, clientY) => {
       if (!dynRing || !dynKnob) return;
@@ -607,8 +619,8 @@ export class PlayerController {
         this.lookVel.x = this.lookVel.x * 0.35 + clampedDx * 0.65;
         this.lookVel.y = this.lookVel.y * 0.35 + clampedDy * 0.65;
 
-        this.yaw = normalizeAngle(this.yaw - this.lookVel.x * 0.0048);
-        this.pitch = Math.max(-0.35, Math.min(0.85, this.pitch - this.lookVel.y * 0.0038));
+        this.lookYaw = normalizeAngle(this.lookYaw - this.lookVel.x * 0.005);
+        this.pitch = Math.max(-0.25, Math.min(0.82, this.pitch - this.lookVel.y * 0.004));
         this.manualLookCooldown = 1.6;
         this.recenterTimer = 0;
       }
@@ -688,7 +700,7 @@ export class PlayerController {
 
     dirVec.normalize();
     this.occlusionRaycaster.set(focusPoint, dirVec);
-    this.occlusionRaycaster.near = 0.45;
+    this.occlusionRaycaster.near = 0.55;
     this.occlusionRaycaster.far = fullDist;
 
     const colliders = [];
@@ -701,9 +713,8 @@ export class PlayerController {
       const obj = hit.object;
       if (!obj || obj.isInstancedMesh) continue;
       if (obj.material?.depthWrite === false || obj.material?.transparent) continue;
-      if (hit.face && Math.abs(hit.face.normal.y) > 0.8) continue;
+      if (hit.face && Math.abs(hit.face.normal.y) > 0.75) continue;
 
-      // 僅針對大型實體牆柱、月台門與列車車廂做防穿牆縮距，排除小型裝飾與地面邊緣誤觸發
       if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
       const bb = obj.geometry.boundingBox;
       if (bb) {
@@ -711,10 +722,10 @@ export class PlayerController {
         const sizeY = bb.max.y - bb.min.y;
         const sizeZ = bb.max.z - bb.min.z;
         const maxDim = Math.max(sizeX, sizeY, sizeZ);
-        if (maxDim < 1.2 || sizeY < 0.85) continue;
+        if (maxDim < 1.3 || sizeY < 0.9) continue;
       }
 
-      const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.45);
+      const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.5);
       return Math.min(fullDist, safeDist);
     }
 
@@ -739,7 +750,6 @@ export class PlayerController {
 
     if (this.controls.enabled) return;
 
-    // 腳下辨識光圈呼吸動畫
     if (this.boyRig.footRing && this.boyRig.root.visible) {
       const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.08;
       this.boyRig.footRing.scale.set(pulse, pulse, 1);
@@ -792,20 +802,18 @@ export class PlayerController {
       const nx = inputX / Math.max(mag, 0.001);
       const ny = inputY / Math.max(mag, 0.001);
 
-      const forwardX = -Math.sin(this.yaw);
-      const forwardZ = -Math.cos(this.yaw);
-      const rightX = Math.cos(this.yaw);
-      const rightZ = -Math.sin(this.yaw);
+      const { fx, fz } = this._getCameraForwardXZ();
+      const { rx, rz } = this._getCameraRightXZ();
 
-      const moveDirX = forwardX * ny + rightX * nx;
-      const moveDirZ = forwardZ * ny + rightZ * nx;
+      const moveDirX = fx * ny + rx * nx;
+      const moveDirZ = fz * ny + rz * nx;
       const len = Math.max(Math.hypot(moveDirX, moveDirZ), 0.001);
       const dirX = moveDirX / len;
       const dirZ = moveDirZ / len;
 
       const speed = (this.isSprinting ? this.sprintSpeed : this.walkSpeed) * mag;
-      this.playerPos.x = Math.max(-56, Math.min(56, this.playerPos.x + dirX * speed * dt));
-      this.playerPos.z = Math.max(-28, Math.min(28, this.playerPos.z + dirZ * speed * dt));
+      this.playerPos.x = Math.max(-54, Math.min(54, this.playerPos.x + dirX * speed * dt));
+      this.playerPos.z = Math.max(-26, Math.min(26, this.playerPos.z + dirZ * speed * dt));
 
       const targetCharacterYaw = Math.atan2(dirX, dirZ);
       this.characterYaw = lerpAngle(this.characterYaw, targetCharacterYaw, Math.min(1, dt * 14));
@@ -817,22 +825,20 @@ export class PlayerController {
         this.lookPointerId === null &&
         this.manualLookCooldown <= 0
       ) {
-        const behindYaw = normalizeAngle(this.characterYaw + Math.PI);
         if (ny > -0.35) {
-          this.yaw = lerpAngle(this.yaw, behindYaw, Math.min(1, dt * 2.6));
+          this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 2.5));
         }
       }
     }
 
     if (this.perspective === 'THIRD_PERSON' && this.recenterTimer > 0 && this.lookPointerId === null) {
-      const behindYaw = normalizeAngle(this.characterYaw + Math.PI);
-      this.yaw = lerpAngle(this.yaw, behindYaw, Math.min(1, dt * 8.5));
+      this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 8.5));
       this.pitch += (DEFAULT_PITCH - this.pitch) * Math.min(1, dt * 8.5);
     }
 
     this._handleTicketGateFeedback();
     this._syncBoyVisibilityAndPose(dt, isMoving);
-    this._applyCamera(Math.min(1, dt * 16), dt);
+    this._applyCamera(1, dt);
     this._updateContextButtonLabel();
   }
 
@@ -926,26 +932,31 @@ export class PlayerController {
 
       const desiredPos = new THREE.Vector3(this.playerPos.x, eyeY, this.playerPos.z);
       this.camera.position.lerp(desiredPos, lerpAlpha);
-      const euler = new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ');
+      // 視線朝向 (sin(lookYaw), 0, cos(lookYaw)) 對應 Euler(-pitch, lookYaw, 0, 'YXZ')
+      const euler = new THREE.Euler(-this.pitch, this.lookYaw, 0, 'YXZ');
       this.camera.quaternion.setFromEuler(euler);
       return;
     }
 
     if (this.boardedTrainId) {
+      const { fx, fz } = this._getCameraForwardXZ();
       const camPos = new THREE.Vector3(
-        this.playerPos.x - Math.sin(this.yaw) * 2.2,
+        this.playerPos.x - fx * 2.2,
         this.playerPos.y + 2.35,
-        this.playerPos.z - Math.cos(this.yaw) * 2.2
+        this.playerPos.z - fz * 2.2
       );
       this.camera.position.lerp(camPos, lerpAlpha);
       this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.65, this.playerPos.z);
       return;
     }
 
-    // 越肩清晰構圖：鏡頭略偏角色右後方，注視點略偏角色右側與上方，讓小鐵道迷落在畫面左側安全區（避開右側操作鍵與上方時刻表）
-    const rightVec = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const { fx, fz } = this._getCameraForwardXZ();
+    const { rx, rz } = this._getCameraRightXZ();
+    const rightVec = new THREE.Vector3(rx, 0, rz);
+    const backVec = new THREE.Vector3(-fx, 0, -fz);
+
     const isPortrait = window.innerHeight > window.innerWidth;
-    const shoulderOffset = isPortrait ? 0.42 : 0.32;
+    const shoulderOffset = isPortrait ? 0.35 : 0.25;
 
     const focusPoint = new THREE.Vector3(
       this.playerPos.x,
@@ -956,16 +967,16 @@ export class PlayerController {
     const cosPitch = Math.cos(this.pitch);
     const sinPitch = Math.sin(this.pitch);
     const offsetDir = new THREE.Vector3(
-      Math.sin(this.yaw) * cosPitch,
+      backVec.x * cosPitch,
       sinPitch,
-      Math.cos(this.yaw) * cosPitch
+      backVec.z * cosPitch
     ).normalize();
 
     const rawDesiredCamPos = focusPoint
       .clone()
       .addScaledVector(offsetDir, this.thirdPersonDistance)
-      .addScaledVector(rightVec, 0.25);
-    rawDesiredCamPos.y = Math.max(this.playerPos.y + 1.35, rawDesiredCamPos.y);
+      .addScaledVector(rightVec, 0.2);
+    rawDesiredCamPos.y = Math.max(this.playerPos.y + 1.55, rawDesiredCamPos.y);
 
     const safeDist = this._computeOcclusionSafeDistance(focusPoint, rawDesiredCamPos);
     const distAlpha = safeDist < this.currentCamDistance
@@ -976,10 +987,10 @@ export class PlayerController {
     const finalCamPos = focusPoint
       .clone()
       .addScaledVector(offsetDir, this.currentCamDistance)
-      .addScaledVector(rightVec, 0.25);
-    finalCamPos.y = Math.max(this.playerPos.y + 1.35, finalCamPos.y);
+      .addScaledVector(rightVec, 0.2);
+    finalCamPos.y = Math.max(this.playerPos.y + 1.55, finalCamPos.y);
 
-    this.camera.position.lerp(finalCamPos, Math.max(0.5, lerpAlpha));
+    this.camera.position.copy(finalCamPos);
     this.camera.lookAt(focusPoint);
   }
 }
