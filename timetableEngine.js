@@ -371,7 +371,7 @@ if (clockEl && thsrListEl && traListEl) {
     });
 
     dom.addEventListener('pointerup', (e) => {
-      if (!playerController?.controls.enabled) return;
+      if (playerController?.viewMode === 'COMMAND_CHARACTER') return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
 
       const rect = dom.getBoundingClientRect();
@@ -425,15 +425,7 @@ if (clockEl && thsrListEl && traListEl) {
   });
 
   document.getElementById('btn-view-fps')?.addEventListener('click', () => {
-    if (!playerController) return;
-    playerController.perspective = 'THIRD_PERSON';
-    playerController.followTrainMode = false;
-    playerController.followedTrainId = null;
-    playerController.controls.enabled = false;
-    playerController.recenterCameraBehindCharacter(true);
-    playerController._syncBoyVisibilityAndPose(0, false);
-    playerController._applyCamera(1, 0.016);
-    playerController._updateUIState();
+    playerController?.setCommandCharacterMode();
     setBoardPanelVisible(false);
   });
 

@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>板橋車站 3D 雙鐵即時模擬器 v6.5 | Banqiao Station 3D</title>
+  <title>板橋車站 3D 雙鐵即時模擬器 v7.0 | Banqiao Station 3D</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
@@ -21,20 +21,25 @@
 <body>
   <div id="canvas-container"></div>
 
-  <div id="dynamic-joystick-ring" class="dynamic-joystick-ring hidden-el" aria-hidden="true">
-    <div id="dynamic-joystick-knob" class="dynamic-joystick-knob"></div>
+  <div id="cmd-banner" class="fps-banner hidden-el">
+    <span id="cmd-status-text">點選地面走動或按指令讓小男孩執行</span>
   </div>
 
-  <div id="fps-banner" class="fps-banner hidden-el">
-    <span id="fps-status-text">尾隨鎖定 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭</span>
-  </div>
+  <aside id="outside-cmd-hud" class="cmd-hud hidden-el" aria-label="車廂外指令">
+    <button id="btn-follow-pan-toggle" class="action-fab follow-fab active" type="button">跟隨平移：開</button>
+    <button id="btn-go-gate" class="action-fab shortcut-fab" type="button">去剪票閘門</button>
+    <button id="btn-go-stair" class="action-fab shortcut-fab" type="button">去手扶梯／下月台</button>
+    <button id="btn-go-platform" class="action-fab shortcut-fab" type="button">去候車區</button>
+    <button id="btn-outside-wave" class="action-fab wave-fab" type="button">揮手／拍照</button>
+    <button id="btn-board-nearest" class="action-fab primary-fab hidden-el" type="button">上車</button>
+  </aside>
 
-  <aside id="explorer-hud" class="explorer-hud hidden-el" aria-label="角色操作按鍵">
-    <button id="btn-context-action" class="action-fab primary-fab" type="button">揮手／拍照</button>
-    <button id="btn-sprint-toggle" class="action-fab sprint-fab" type="button">小跑步</button>
-    <button id="btn-camera-follow-mode" class="action-fab mode-fab active" type="button">鏡頭：尾隨</button>
-    <button id="btn-camera-recenter" class="action-fab recenter-fab" type="button">回正視角</button>
-    <button id="btn-perspective-toggle" class="action-fab view-fab" type="button">第一人稱</button>
+  <aside id="inside-cmd-hud" class="cmd-hud hidden-el" aria-label="車廂內指令">
+    <button id="btn-inside-follow-pan" class="action-fab follow-fab active" type="button">跟隨平移：開</button>
+    <button id="btn-cabin-sit" class="action-fab shortcut-fab" type="button">找位子坐下</button>
+    <button id="btn-cabin-window" class="action-fab shortcut-fab" type="button">看窗外風景</button>
+    <button id="btn-cabin-wave" class="action-fab wave-fab" type="button">揮手／拍照</button>
+    <button id="btn-cabin-exit" class="action-fab primary-fab" type="button">下車回月台</button>
   </aside>
 
   <header class="hud-top">
@@ -93,7 +98,7 @@
   <footer class="hud-bottom">
     <button class="nav-pill" id="btn-view-god">上帝視角</button>
     <button class="nav-pill" id="btn-follow-train">跟隨列車</button>
-    <button class="nav-pill active" id="btn-view-fps">角色探索</button>
+    <button class="nav-pill active" id="btn-view-fps">角色指令</button>
     <button class="nav-pill" id="btn-floor-toggle">B1/B2 透視</button>
     <button class="nav-pill active" id="btn-audio-toggle">進站廣播：開</button>
     <button class="nav-pill" id="btn-open-big-board">放大看板</button>

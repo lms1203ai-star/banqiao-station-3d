@@ -3,13 +3,6 @@ import { STATION_DIMS } from './stationScene.js';
 
 const B1_GROUND_Y = STATION_DIMS.b1FloorY + 0.3;
 const B2_PLATFORM_Y = STATION_DIMS.b2PlatformY;
-const BOY_FOCUS_OFFSET = 0.78;
-const FPS_EYE_OFFSET = 1.24;
-const CABIN_SEAT_OFFSET = 1.62;
-
-const MIN_CAM_DIST = 2.8;
-const MAX_CAM_DIST = 6.8;
-const DEFAULT_PITCH = 0.08;
 
 function normalizeAngle(rad) {
   let a = rad;
@@ -29,11 +22,11 @@ function createLittleRailfanMesh() {
   const ringMat = new THREE.MeshBasicMaterial({
     color: '#38bdf8',
     transparent: true,
-    opacity: 0.88,
+    opacity: 0.9,
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.52, 32), ringMat);
+  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.56, 32), ringMat);
   footRing.rotation.x = -Math.PI / 2;
   footRing.position.set(0, 0.03, 0);
   root.add(footRing);
@@ -45,7 +38,7 @@ function createLittleRailfanMesh() {
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.38, 32), innerDiscMat);
+  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.4, 32), innerDiscMat);
   footDisc.rotation.x = -Math.PI / 2;
   footDisc.position.set(0, 0.025, 0);
   root.add(footDisc);
@@ -176,135 +169,224 @@ export class PlayerController {
     this.controls = stationScene.controls;
     this.domElement = stationScene.renderer.domElement;
 
-    this.perspective = 'THIRD_PERSON';
-    this.thirdPersonFollowMode = 'TAIL_LOCK';
-
-    this.followTrainMode = false;
+    this.viewMode = 'COMMAND_CHARACTER';
     this.followedTrainId = null;
+
+    this.followCharacterPan = true;
 
     this.playerPos = new THREE.Vector3(0, B1_GROUND_Y, 6);
     this.characterYaw = 0;
-    this.lookYaw = 0;
-    this.pitch = DEFAULT_PITCH;
 
-    const initialDist = this._getIdealDistanceForAspect();
-    this.thirdPersonDistance = initialDist;
-    this.currentCamDistance = initialDist;
-
-    this.recenterTimer = 0;
-
-    this.walkSpeed = 6.5;
-    this.sprintSpeed = 11.5;
-    this.isSprinting = false;
+    this.moveTarget = null;
+    this.walkSpeed = 7.2;
 
     this.animPhase = 0;
     this.actionTimer = 0;
     this.currentAction = null;
 
-    this.joyVec = { x: 0, y: 0 };
-    this.joyPointerId = null;
-    this.joyOrigin = { x: 0, y: 0 };
-
-    this.lookPointerId = null;
-    this.lastLookPos = { x: 0, y: 0 };
-    this.lookMoved = false;
-    this.lookVel = { x: 0, y: 0 };
-
-    this.keysDown = new Set();
-
     this.boardedTrainId = null;
-    this.lastGateToastTime = 0;
-    this.currentContextAction = { type: 'WAVE_PHOTO', label: '揮手／拍照', targetTrainId: null };
+    this.nearestDockTrainId = null;
 
     this.raycaster = new THREE.Raycaster();
-    this.occlusionRaycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
+    this.pointerDownPos = { x: 0, y: 0 };
+
+    const targetRingMat = new THREE.MeshBasicMaterial({
+      color: '#facc15',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    this.targetMarker = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.44, 24), targetRingMat);
+    this.targetMarker.rotation.x = -Math.PI / 2;
+    this.targetMarker.visible = false;
+    this.stationScene.scene.add(this.targetMarker);
 
     this.boyRig = createLittleRailfanMesh();
     this.boyRig.root.rotation.y = this.characterYaw;
     this.stationScene.scene.add(this.boyRig.root);
     this._syncBoyVisibilityAndPose(0, false);
 
-    this.controls.enabled = false;
-    this._applyCamera(1, 0.016);
+    this.controls.enabled = true;
+    this.camera.position.set(18, 22, 24);
+    this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.8, this.playerPos.z);
 
-    this._bindTouchControls();
-    this._bindKeyboardControls();
-    this._bindActionButtons();
+    this._bindCanvasTapNavigation();
+    this._bindCommandButtons();
     this._updateUIState();
   }
 
-  _getIdealDistanceForAspect() {
-    const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-    return aspect < 0.8 ? 5.2 : 4.5;
+  _isOnB1() {
+    return this.playerPos.y > (B1_GROUND_Y + B2_PLATFORM_Y) / 2;
   }
 
-  _getCameraForwardXZ() {
-    const fx = Math.sin(this.lookYaw);
-    const fz = Math.cos(this.lookYaw);
-    return { fx, fz };
+  _clampPosToFloor(x, z, onB1) {
+    const cx = Math.max(-52, Math.min(52, x));
+    const cz = onB1
+      ? Math.max(-24, Math.min(24, z))
+      : Math.max(-25.5, Math.min(25.5, z));
+    return { x: cx, z: cz };
   }
 
-  _getCameraRightXZ() {
-    const rx = Math.cos(this.lookYaw);
-    const rz = -Math.sin(this.lookYaw);
-    return { rx, rz };
-  }
-
-  togglePerspective() {
-    this.perspective = this.perspective === 'THIRD_PERSON' ? 'FIRST_PERSON' : 'THIRD_PERSON';
-    this.followTrainMode = false;
-    this.followedTrainId = null;
-    this.controls.enabled = false;
-    if (this.perspective === 'FIRST_PERSON') {
-      this.lookYaw = this.characterYaw;
-      this.pitch = 0.04;
-    } else {
-      this.recenterCameraBehindCharacter(true);
+  setMoveTarget(x, z, onArrive = null, label = null) {
+    if (this.boardedTrainId) {
+      const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
+      if (!entry) return;
+      const clampedX = Math.max(-14, Math.min(14, x));
+      const clampedZ = Math.max(-0.75, Math.min(0.75, z));
+      this.moveTarget = {
+        x: entry.mesh.position.x + clampedX,
+        y: this.playerPos.y,
+        z: entry.mesh.position.z + clampedZ,
+        onArrive
+      };
+      this.currentAction = null;
+      this.actionTimer = 0;
+      if (label) this._setBannerText(label);
+      return;
     }
+
+    const onB1 = this._isOnB1();
+    const floorY = onB1 ? B1_GROUND_Y : B2_PLATFORM_Y;
+    const clamped = this._clampPosToFloor(x, z, onB1);
+
+    this.moveTarget = {
+      x: clamped.x,
+      y: floorY,
+      z: clamped.z,
+      onArrive
+    };
+    this.currentAction = null;
+    this.actionTimer = 0;
+
+    this.targetMarker.position.set(clamped.x, floorY + 0.03, clamped.z);
+    this.targetMarker.visible = true;
+
+    this._setBannerText(label || `小男孩正走向指定位置 (${clamped.x.toFixed(1)}, ${clamped.z.toFixed(1)})`);
+  }
+
+  goToGateShortcut() {
+    if (this.boardedTrainId) return;
+    if (!this._isOnB1()) {
+      this.playerPos.y = B1_GROUND_Y;
+      this.playerPos.set(18, B1_GROUND_Y, 17.5);
+      this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.8, this.playerPos.z);
+    }
+    this.setMoveTarget(0, 17.5, () => {
+      this.currentAction = 'WAVE_PHOTO';
+      this.actionTimer = 1.2;
+      this._setBannerText('小男孩已走到 B1 剪票閘門前！');
+    }, '指令：前往 B1 剪票閘門');
+  }
+
+  goToStairOrPlatformShortcut() {
+    if (this.boardedTrainId) return;
+    if (this._isOnB1()) {
+      this.setMoveTarget(22, 17.5, () => {
+        this.playerPos.set(20, B2_PLATFORM_Y, 15.5);
+        this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.8, this.playerPos.z);
+        this._setBannerText('小男孩走下樓梯，抵達 B2 雙鐵月台層！');
+        this._updateUIState();
+      }, '指令：前往手扶梯並下至 B2 月台');
+    } else {
+      this.setMoveTarget(20, 15.5, () => {
+        this.playerPos.set(22, B1_GROUND_Y, 17.5);
+        this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.8, this.playerPos.z);
+        this._setBannerText('小男孩走上樓梯，返回 B1 穿堂層！');
+        this._updateUIState();
+      }, '指令：前往樓梯並返回 B1 穿堂');
+    }
+  }
+
+  goToWaitingAreaShortcut() {
+    if (this.boardedTrainId) return;
+    if (this._isOnB1()) {
+      this.playerPos.set(20, B2_PLATFORM_Y, 15.5);
+      this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.8, this.playerPos.z);
+    }
+    this.setMoveTarget(0, 11.5, () => {
+      this._setBannerText('小男孩已走到 B2 月台候車區等車！');
+      this._updateUIState();
+    }, '指令：前往 B2 月台候車區');
+  }
+
+  triggerWaveOrPhoto() {
+    this.currentAction = 'WAVE_PHOTO';
+    this.actionTimer = 1.5;
+    this._setBannerText('小鐵道迷舉起相機與揮手，觀察雙鐵列車中！');
+  }
+
+  triggerCabinSit() {
+    if (!this.boardedTrainId) return;
+    const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
+    if (entry) {
+      this.setMoveTarget(entry.mesh.position.x - 1.2, entry.mesh.position.z - 0.55, () => {
+        this.currentAction = 'SIT_SEAT';
+        this.actionTimer = 3.0;
+        this._setBannerText('小男孩找到靠窗座位坐好，準備看列車風景！');
+      }, '指令：在車廂內找位子坐下');
+    }
+  }
+
+  triggerCabinWindow() {
+    if (!this.boardedTrainId) return;
+    this.currentAction = 'LOOK_WINDOW';
+    this.actionTimer = 2.5;
+    this._setBannerText('小男孩靠在車窗旁看窗外月台與列車！');
+  }
+
+  boardNearestOpenTrain() {
+    if (this.boardedTrainId || !this.nearestDockTrainId) return;
+    const entry = this.trainFactory?.activeTrains.get(this.nearestDockTrainId);
+    const tData = entry?.mesh.userData?.trainData;
+    if (!entry || !tData || !tData.doorsOpen) {
+      this._setBannerText('目前附近沒有開門停靠中的列車可上車。');
+      return;
+    }
+
+    this.moveTarget = null;
+    this.targetMarker.visible = false;
+    this.boardedTrainId = this.nearestDockTrainId;
+    this.playerPos.copy(entry.mesh.position);
+    this.currentAction = 'SIT_SEAT';
+    this.actionTimer = 2.0;
+    this.controls.target.set(this.playerPos.x, this.playerPos.y + 1.5, this.playerPos.z);
+    this._setBannerText(`已上車：${tData.modelName} #${tData.trainNo}（往 ${tData.destination}）`);
+    this._updateUIState();
+  }
+
+  exitTrainToPlatform() {
+    if (!this.boardedTrainId) return;
+    const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
+    this.boardedTrainId = null;
+    this.currentAction = null;
+    this.actionTimer = 0;
+
+    if (entry) {
+      const p = entry.mesh.position;
+      const offsetZ = p.z < 0 ? 2.6 : -2.6;
+      this.playerPos.set(p.x, B2_PLATFORM_Y, p.z + offsetZ);
+    } else {
+      this.playerPos.set(0, B2_PLATFORM_Y, 13.5);
+    }
+    this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.8, this.playerPos.z);
+    this._setBannerText('小男孩已下車回到 B2 月台！');
     this._syncBoyVisibilityAndPose(0, false);
-    this._applyCamera(1, 0.016);
     this._updateUIState();
   }
 
-  toggleThirdPersonFollowMode() {
-    if (this.perspective !== 'THIRD_PERSON') {
-      this.perspective = 'THIRD_PERSON';
-    }
-    this.thirdPersonFollowMode =
-      this.thirdPersonFollowMode === 'TAIL_LOCK' ? 'FREE_ORBIT' : 'TAIL_LOCK';
-
-    if (this.thirdPersonFollowMode === 'TAIL_LOCK') {
-      this.recenterCameraBehindCharacter(true);
-    }
+  toggleFollowCharacterPan() {
+    this.followCharacterPan = !this.followCharacterPan;
     this._updateUIState();
-  }
-
-  recenterCameraBehindCharacter(instant = false) {
-    this.thirdPersonDistance = this._getIdealDistanceForAspect();
-    if (this.perspective === 'FIRST_PERSON') {
-      this.lookYaw = this.characterYaw;
-      this.pitch = 0.04;
-    } else {
-      if (instant) {
-        this.lookYaw = this.characterYaw;
-        this.pitch = DEFAULT_PITCH;
-        this.currentCamDistance = this.thirdPersonDistance;
-        this.recenterTimer = 0;
-      } else {
-        this.recenterTimer = 0.35;
-      }
-    }
-    if (instant) {
-      this._applyCamera(1, 0.016);
-    }
   }
 
   setGodView() {
-    this.perspective = 'THIRD_PERSON';
-    this.followTrainMode = false;
+    this.viewMode = 'GOD';
     this.followedTrainId = null;
     this.boardedTrainId = null;
+    this.moveTarget = null;
+    this.targetMarker.visible = false;
     this.controls.enabled = true;
     this.camera.position.set(56, 32, 60);
     this.controls.target.set(0, 3.5, 0);
@@ -313,9 +395,10 @@ export class PlayerController {
   }
 
   setFollowTrainMode(trainId = null) {
-    this.perspective = 'THIRD_PERSON';
+    this.viewMode = 'FOLLOW_TRAIN';
     this.boardedTrainId = null;
-    this.followTrainMode = true;
+    this.moveTarget = null;
+    this.targetMarker.visible = false;
     this.controls.enabled = true;
     if (trainId) {
       this.followedTrainId = trainId;
@@ -327,64 +410,58 @@ export class PlayerController {
     this._updateUIState();
   }
 
-  setSprint(active) {
-    this.isSprinting = Boolean(active);
-    document.getElementById('btn-sprint-toggle')?.classList.toggle('active', this.isSprinting);
-  }
-
-  triggerContextualAction() {
-    if (this.boardedTrainId) {
-      this.exitTrainToPlatform();
-      return;
-    }
-
-    const ctx = this._computeContextAction();
-    if (ctx.type === 'BOARD_TRAIN' && ctx.targetTrainId) {
-      this._tryBoardTrain(ctx.targetTrainId);
-    } else if (ctx.type === 'SWITCH_FLOOR') {
-      this._toggleFloorLevel();
-    } else {
-      this.currentAction = 'WAVE_PHOTO';
-      this.actionTimer = 1.4;
-      this._setBannerText('小鐵道迷舉起相機與揮手，正在觀察雙鐵動態！');
-    }
-  }
-
-  _toggleFloorLevel() {
-    const midY = (B1_GROUND_Y + B2_PLATFORM_Y) / 2;
-    const onB1 = this.playerPos.y > midY;
-    this.playerPos.y = onB1 ? B2_PLATFORM_Y : B1_GROUND_Y;
-    this.playerPos.x = 18;
-    this.playerPos.z = onB1 ? 15.5 : 6;
-    this.recenterCameraBehindCharacter(true);
-    this._setBannerText(onB1 ? '已抵達 B2 雙鐵月台層' : '已返回 B1 穿堂層');
-    this._applyCamera(1, 0.016);
-  }
-
-  exitTrainToPlatform() {
-    if (!this.boardedTrainId) return;
-    const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
-    this.boardedTrainId = null;
-
-    if (entry) {
-      const p = entry.mesh.position;
-      const offsetZ = p.z < 0 ? 2.6 : -2.6;
-      this.playerPos.set(p.x, B2_PLATFORM_Y, p.z + offsetZ);
-    } else {
-      this.playerPos.set(0, B2_PLATFORM_Y, 13.5);
-    }
-    this.recenterCameraBehindCharacter(true);
+  setCommandCharacterMode() {
+    this.viewMode = 'COMMAND_CHARACTER';
+    this.followedTrainId = null;
+    this.controls.enabled = true;
+    this.controls.target.set(this.playerPos.x, this.playerPos.y + 0.9, this.playerPos.z);
     this._syncBoyVisibilityAndPose(0, false);
-    this._applyCamera(1, 0.016);
     this._updateUIState();
   }
 
-  _computeContextAction() {
-    if (this.boardedTrainId) {
-      return { type: 'EXIT_TRAIN', label: '下車回月台', targetTrainId: this.boardedTrainId };
+  _setBannerText(msg) {
+    const el = document.getElementById('cmd-status-text');
+    if (el) el.textContent = msg;
+  }
+
+  _updateUIState() {
+    const isCmdMode = this.viewMode === 'COMMAND_CHARACTER';
+    const bannerEl = document.getElementById('cmd-banner');
+    const outsideHud = document.getElementById('outside-cmd-hud');
+    const insideHud = document.getElementById('inside-cmd-hud');
+
+    const btnGod = document.getElementById('btn-view-god');
+    const btnFollow = document.getElementById('btn-follow-train');
+    const btnCmd = document.getElementById('btn-view-fps');
+
+    btnGod?.classList.toggle('active', this.viewMode === 'GOD');
+    btnFollow?.classList.toggle('active', this.viewMode === 'FOLLOW_TRAIN');
+    btnCmd?.classList.toggle('active', isCmdMode);
+
+    if (!isCmdMode) {
+      bannerEl?.classList.add('hidden-el');
+      outsideHud?.classList.add('hidden-el');
+      insideHud?.classList.add('hidden-el');
+      return;
     }
 
-    if (this.trainFactory) {
+    bannerEl?.classList.remove('hidden-el');
+
+    const isBoarded = Boolean(this.boardedTrainId);
+    outsideHud?.classList.toggle('hidden-el', isBoarded);
+    insideHud?.classList.toggle('hidden-el', !isBoarded);
+
+    const panLabel = this.followCharacterPan ? '跟隨平移：開' : '跟隨平移：關';
+    const btnOutPan = document.getElementById('btn-follow-pan-toggle');
+    const btnInPan = document.getElementById('btn-inside-follow-pan');
+    [btnOutPan, btnInPan].forEach((b) => {
+      if (!b) return;
+      b.textContent = panLabel;
+      b.classList.toggle('active', this.followCharacterPan);
+    });
+
+    let openTrain = null;
+    if (!isBoarded && this.trainFactory) {
       for (const [id, entry] of this.trainFactory.activeTrains.entries()) {
         const tData = entry.mesh.userData?.trainData;
         if (!tData || !tData.doorsOpen) continue;
@@ -392,352 +469,132 @@ export class PlayerController {
           entry.mesh.position.x - this.playerPos.x,
           entry.mesh.position.z - this.playerPos.z
         );
-        if (dist < 16) {
-          return { type: 'BOARD_TRAIN', label: `上車 #${tData.trainNo}`, targetTrainId: id };
+        if (dist < 18) {
+          openTrain = { id, tData };
+          break;
         }
       }
     }
 
-    const nearStair = Math.abs(this.playerPos.x - 22) < 9 && Math.abs(Math.abs(this.playerPos.z) - 17.5) < 6;
-    if (nearStair) {
-      const onB1 = this.playerPos.y > (B1_GROUND_Y + B2_PLATFORM_Y) / 2;
-      return { type: 'SWITCH_FLOOR', label: onB1 ? '下 B2 月台' : '上 B1 穿堂', targetTrainId: null };
-    }
-
-    return { type: 'WAVE_PHOTO', label: '揮手／拍照', targetTrainId: null };
-  }
-
-  _tryBoardTrain(trainId) {
-    const entry = this.trainFactory?.activeTrains.get(trainId);
-    const tData = entry?.mesh.userData?.trainData;
-    if (!entry || !tData || !tData.doorsOpen) {
-      this._setBannerText('車門尚未開啟或列車已離站，請靠近停靠開門中的列車。');
-      return;
-    }
-    this.boardedTrainId = trainId;
-    this.isSprinting = false;
-    this._syncBoyVisibilityAndPose(0, false);
-    this._applyCamera(1, 0.016);
-    this._updateUIState();
-  }
-
-  _setBannerText(msg) {
-    const el = document.getElementById('fps-status-text');
-    if (el) el.textContent = msg;
-  }
-
-  _updateUIState() {
-    const isExplorationActive = !this.controls.enabled;
-    const hudEl = document.getElementById('explorer-hud');
-    const bannerEl = document.getElementById('fps-banner');
-    const btnPersp = document.getElementById('btn-perspective-toggle');
-    const btnCtx = document.getElementById('btn-context-action');
-    const btnMode = document.getElementById('btn-camera-follow-mode');
-    const btnRecenter = document.getElementById('btn-camera-recenter');
-
-    const btnGod = document.getElementById('btn-view-god');
-    const btnFollow = document.getElementById('btn-follow-train');
-    const btnExplore = document.getElementById('btn-view-fps');
-
-    btnGod?.classList.toggle('active', !this.followTrainMode && this.controls.enabled);
-    btnFollow?.classList.toggle('active', this.followTrainMode);
-    btnExplore?.classList.toggle('active', isExplorationActive);
-
-    if (isExplorationActive) {
-      hudEl?.classList.remove('hidden-el');
-      bannerEl?.classList.remove('hidden-el');
+    const btnBoard = document.getElementById('btn-board-nearest');
+    if (openTrain) {
+      this.nearestDockTrainId = openTrain.id;
+      btnBoard?.classList.remove('hidden-el');
+      if (btnBoard) btnBoard.textContent = `上車 #${openTrain.tData.trainNo}`;
     } else {
-      hudEl?.classList.add('hidden-el');
-      bannerEl?.classList.add('hidden-el');
-      this.joyVec.x = 0;
-      this.joyVec.y = 0;
-    }
-
-    if (btnPersp) {
-      btnPersp.textContent = this.perspective === 'THIRD_PERSON' ? '第一人稱' : '第三人稱';
-      btnPersp.classList.toggle('active', this.perspective === 'FIRST_PERSON');
-    }
-
-    if (btnMode) {
-      const isTail = this.thirdPersonFollowMode === 'TAIL_LOCK';
-      btnMode.textContent = isTail ? '鏡頭：尾隨' : '鏡頭：自由';
-      btnMode.classList.toggle('active', isTail);
-      btnMode.classList.toggle('free-mode', !isTail);
-      btnMode.classList.toggle('hidden-el', this.perspective === 'FIRST_PERSON');
-    }
-
-    if (btnRecenter) {
-      btnRecenter.classList.toggle('hidden-el', this.perspective === 'FIRST_PERSON');
-    }
-
-    const ctx = this._computeContextAction();
-    this.currentContextAction = ctx;
-    if (btnCtx) {
-      btnCtx.textContent = ctx.label;
-    }
-
-    if (isExplorationActive && !this.actionTimer) {
-      if (this.boardedTrainId) {
-        const tData = this.trainFactory?.activeTrains.get(this.boardedTrainId)?.mesh.userData?.trainData;
-        this._setBannerText(
-          tData
-            ? `已就座搭乘：${tData.modelName} #${tData.trainNo}（往 ${tData.destination}）· 右滑環顧窗外`
-            : '列車客艙搭乘中'
-        );
-      } else if (this.perspective === 'FIRST_PERSON') {
-        this._setBannerText('第一人稱小男孩視角 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭');
-      } else if (this.thirdPersonFollowMode === 'TAIL_LOCK') {
-        this._setBannerText('尾隨鎖定 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭');
-      } else {
-        this._setBannerText('自由環視 · 鎖定小鐵道迷為中心，右半螢幕可自由旋轉看列車');
-      }
+      this.nearestDockTrainId = null;
+      btnBoard?.classList.add('hidden-el');
     }
   }
 
-  _bindActionButtons() {
-    document.getElementById('btn-perspective-toggle')?.addEventListener('click', (e) => {
+  _bindCommandButtons() {
+    document.getElementById('btn-follow-pan-toggle')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.togglePerspective();
+      this.toggleFollowCharacterPan();
+    });
+    document.getElementById('btn-inside-follow-pan')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleFollowCharacterPan();
     });
 
-    document.getElementById('btn-camera-follow-mode')?.addEventListener('click', (e) => {
+    document.getElementById('btn-go-gate')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.toggleThirdPersonFollowMode();
+      this.goToGateShortcut();
+    });
+    document.getElementById('btn-go-stair')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.goToStairOrPlatformShortcut();
+    });
+    document.getElementById('btn-go-platform')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.goToWaitingAreaShortcut();
+    });
+    document.getElementById('btn-outside-wave')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.triggerWaveOrPhoto();
+    });
+    document.getElementById('btn-board-nearest')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.boardNearestOpenTrain();
     });
 
-    document.getElementById('btn-camera-recenter')?.addEventListener('click', (e) => {
+    document.getElementById('btn-cabin-sit')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.recenterCameraBehindCharacter(true);
+      this.triggerCabinSit();
     });
-
-    document.getElementById('btn-context-action')?.addEventListener('click', (e) => {
+    document.getElementById('btn-cabin-window')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.triggerContextualAction();
+      this.triggerCabinWindow();
     });
-
-    const sprintBtn = document.getElementById('btn-sprint-toggle');
-    sprintBtn?.addEventListener('pointerdown', (e) => {
+    document.getElementById('btn-cabin-wave')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.setSprint(true);
+      this.triggerWaveOrPhoto();
     });
-    sprintBtn?.addEventListener('pointerup', (e) => {
+    document.getElementById('btn-cabin-exit')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.setSprint(false);
-    });
-    sprintBtn?.addEventListener('pointercancel', () => this.setSprint(false));
-    sprintBtn?.addEventListener('pointerleave', () => {
-      if (!this.keysDown.has('ShiftLeft') && !this.keysDown.has('ShiftRight')) {
-        this.setSprint(false);
-      }
+      this.exitTrainToPlatform();
     });
   }
 
-  _bindTouchControls() {
-    const dynRing = document.getElementById('dynamic-joystick-ring');
-    const dynKnob = document.getElementById('dynamic-joystick-knob');
-    const maxRadius = 42;
-    const joyDeadZone = 4;
-    const lookDeadZone = 3;
-
-    const positionJoystick = (clientX, clientY) => {
-      if (!dynRing || !dynKnob) return;
-      dynRing.style.left = `${clientX}px`;
-      dynRing.style.top = `${clientY}px`;
-      dynKnob.style.transform = 'translate(0px, 0px)';
-      dynRing.classList.remove('hidden-el');
-    };
-
-    const moveJoystick = (clientX, clientY) => {
-      if (!dynKnob) return;
-      let dx = clientX - this.joyOrigin.x;
-      let dy = clientY - this.joyOrigin.y;
-      const dist = Math.hypot(dx, dy);
-
-      if (dist < joyDeadZone) {
-        dynKnob.style.transform = 'translate(0px, 0px)';
-        this.joyVec.x = 0;
-        this.joyVec.y = 0;
-        return;
-      }
-
-      if (dist > maxRadius) {
-        dx = (dx / dist) * maxRadius;
-        dy = (dy / dist) * maxRadius;
-      }
-      dynKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-      this.joyVec.x = dx / maxRadius;
-      this.joyVec.y = -dy / maxRadius;
-    };
-
-    const hideJoystick = () => {
-      this.joyPointerId = null;
-      this.joyVec.x = 0;
-      this.joyVec.y = 0;
-      dynRing?.classList.add('hidden-el');
-    };
-
+  _bindCanvasTapNavigation() {
     this.domElement.addEventListener('pointerdown', (e) => {
-      if (this.controls.enabled) return;
-
-      const halfWidth = window.innerWidth * 0.5;
-      if (!this.boardedTrainId && e.clientX < halfWidth && this.joyPointerId === null) {
-        this.joyPointerId = e.pointerId;
-        this.joyOrigin = { x: e.clientX, y: e.clientY };
-        positionJoystick(e.clientX, e.clientY);
-        try {
-          this.domElement.setPointerCapture(e.pointerId);
-        } catch (_) {}
-      } else if (this.lookPointerId === null) {
-        this.lookPointerId = e.pointerId;
-        this.lastLookPos = { x: e.clientX, y: e.clientY };
-        this.lookMoved = false;
-        this.lookVel = { x: 0, y: 0 };
-        try {
-          this.domElement.setPointerCapture(e.pointerId);
-        } catch (_) {}
-      }
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
     });
 
-    this.domElement.addEventListener('pointermove', (e) => {
-      if (this.controls.enabled) return;
-
-      if (e.pointerId === this.joyPointerId) {
-        moveJoystick(e.clientX, e.clientY);
+    this.domElement.addEventListener('pointerup', (e) => {
+      if (this.viewMode !== 'COMMAND_CHARACTER') return;
+      if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 8) {
         return;
       }
 
-      if (e.pointerId === this.lookPointerId) {
-        const rawDx = e.clientX - this.lastLookPos.x;
-        const rawDy = e.clientY - this.lastLookPos.y;
-        const stepDist = Math.hypot(rawDx, rawDy);
+      const rect = this.domElement.getBoundingClientRect();
+      this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-        if (!this.lookMoved && stepDist < lookDeadZone) {
-          return;
+      if (this.boardedTrainId) {
+        const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
+        if (entry) {
+          const cabinPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(entry.mesh.position.y + 0.42));
+          const hitPt = new THREE.Vector3();
+          if (this.raycaster.ray.intersectPlane(cabinPlane, hitPt)) {
+            this.setMoveTarget(hitPt.x, hitPt.z, null, '小男孩正在車廂內走向點選位置');
+          }
         }
-
-        this.lookMoved = true;
-        this.lastLookPos = { x: e.clientX, y: e.clientY };
-
-        const clampedDx = Math.max(-48, Math.min(48, rawDx));
-        const clampedDy = Math.max(-48, Math.min(48, rawDy));
-
-        this.lookVel.x = this.lookVel.x * 0.35 + clampedDx * 0.65;
-        this.lookVel.y = this.lookVel.y * 0.35 + clampedDy * 0.65;
-
-        this.lookYaw = normalizeAngle(this.lookYaw - this.lookVel.x * 0.005);
-        this.pitch = Math.max(-0.15, Math.min(0.65, this.pitch - this.lookVel.y * 0.0035));
-        this.recenterTimer = 0;
-      }
-    });
-
-    const releasePointer = (e) => {
-      try {
-        if (this.domElement.hasPointerCapture(e.pointerId)) {
-          this.domElement.releasePointerCapture(e.pointerId);
-        }
-      } catch (_) {}
-
-      if (e.pointerId === this.joyPointerId) {
-        hideJoystick();
-      }
-      if (e.pointerId === this.lookPointerId) {
-        const wasTap = !this.lookMoved;
-        this.lookPointerId = null;
-        this.lookVel = { x: 0, y: 0 };
-        if (wasTap && !this.boardedTrainId && !this.controls.enabled) {
-          this._handleTapTrainOrSign(e.clientX, e.clientY);
-        }
-      }
-    };
-
-    this.domElement.addEventListener('pointerup', releasePointer);
-    this.domElement.addEventListener('pointercancel', releasePointer);
-  }
-
-  _bindKeyboardControls() {
-    window.addEventListener('keydown', (e) => {
-      this.keysDown.add(e.code);
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        this.setSprint(true);
-      }
-      if (!this.controls.enabled && e.code === 'KeyE') {
-        this.triggerContextualAction();
-      }
-      if (!this.controls.enabled && e.code === 'KeyR') {
-        this.recenterCameraBehindCharacter(true);
-      }
-      if (!this.controls.enabled && e.code === 'KeyC') {
-        this.toggleThirdPersonFollowMode();
-      }
-    });
-
-    window.addEventListener('keyup', (e) => {
-      this.keysDown.delete(e.code);
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
-        this.setSprint(false);
-      }
-    });
-  }
-
-  _handleTapTrainOrSign(clientX, clientY) {
-    if (!this.trainFactory) return;
-    const rect = this.domElement.getBoundingClientRect();
-    this.pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-
-    for (const [id, entry] of this.trainFactory.activeTrains.entries()) {
-      const tData = entry.mesh.userData?.trainData;
-      if (!tData || !tData.doorsOpen) continue;
-      const hits = this.raycaster.intersectObject(entry.mesh, true);
-      if (hits.length > 0) {
-        this._tryBoardTrain(id);
         return;
       }
-    }
-  }
 
-  _computeOcclusionSafeDistance(focusPoint, desiredCamPos) {
-    const dirVec = new THREE.Vector3().subVectors(desiredCamPos, focusPoint);
-    const fullDist = dirVec.length();
-    if (fullDist <= MIN_CAM_DIST) return MIN_CAM_DIST;
+      const onB1 = this._isOnB1();
+      const floorY = onB1 ? B1_GROUND_Y : B2_PLATFORM_Y;
+      const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -floorY);
+      const hitPoint = new THREE.Vector3();
 
-    dirVec.normalize();
-    this.occlusionRaycaster.set(focusPoint, dirVec);
-    this.occlusionRaycaster.near = 0.65;
-    this.occlusionRaycaster.far = fullDist;
+      if (this.raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
+        let nearOpenTrain = null;
+        if (this.trainFactory) {
+          for (const [id, tEntry] of this.trainFactory.activeTrains.entries()) {
+            const tData = tEntry.mesh.userData?.trainData;
+            if (!tData || !tData.doorsOpen) continue;
+            const d = Math.hypot(tEntry.mesh.position.x - hitPoint.x, tEntry.mesh.position.z - hitPoint.z);
+            if (d < 14) {
+              nearOpenTrain = tData;
+              this.nearestDockTrainId = id;
+              break;
+            }
+          }
+        }
 
-    const colliders = [];
-    if (this.stationScene.b1Group?.visible) colliders.push(...this.stationScene.b1Group.children);
-    if (this.stationScene.b2Group?.visible) colliders.push(...this.stationScene.b2Group.children);
-    if (this.stationScene.trainsGroup?.visible) colliders.push(...this.stationScene.trainsGroup.children);
-
-    const hits = this.occlusionRaycaster.intersectObjects(colliders, true);
-    for (const hit of hits) {
-      const obj = hit.object;
-      if (!obj || obj.isInstancedMesh) continue;
-      if (obj.material?.depthWrite === false || obj.material?.transparent) continue;
-      if (hit.face && Math.abs(hit.face.normal.y) > 0.75) continue;
-
-      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
-      const bb = obj.geometry.boundingBox;
-      if (bb) {
-        const sizeX = bb.max.x - bb.min.x;
-        const sizeY = bb.max.y - bb.min.y;
-        const sizeZ = bb.max.z - bb.min.z;
-        const maxDim = Math.max(sizeX, sizeY, sizeZ);
-        if (maxDim < 1.5 || sizeY < 1.1) continue;
+        const msg = nearOpenTrain
+          ? `小男孩走向停靠中的 #${nearOpenTrain.trainNo} 列車旁（可點「上車」登車）`
+          : '小男孩正在走向你點選的位置';
+        this.setMoveTarget(hitPoint.x, hitPoint.z, null, msg);
+        this._updateUIState();
       }
-
-      const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.55);
-      return Math.min(fullDist, safeDist);
-    }
-
-    return Math.min(MAX_CAM_DIST, Math.max(MIN_CAM_DIST, fullDist));
+    });
   }
 
   update(dt) {
-    if (this.followTrainMode) {
+    if (this.viewMode === 'FOLLOW_TRAIN') {
       if (!this.followedTrainId || !this.trainFactory?.activeTrains.has(this.followedTrainId)) {
         this.setFollowTrainMode(null);
       }
@@ -752,14 +609,12 @@ export class PlayerController {
       return;
     }
 
-    if (this.controls.enabled) return;
-
-    this.thirdPersonDistance = this._getIdealDistanceForAspect();
+    if (this.viewMode === 'GOD') return;
 
     if (this.boyRig.footRing && this.boyRig.root.visible) {
       const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.08;
       this.boyRig.footRing.scale.set(pulse, pulse, 1);
-      this.boyRig.ringMat.opacity = 0.7 + Math.sin(performance.now() * 0.006) * 0.2;
+      this.boyRig.ringMat.opacity = 0.72 + Math.sin(performance.now() * 0.006) * 0.2;
     }
 
     if (this.actionTimer > 0) {
@@ -770,10 +625,6 @@ export class PlayerController {
       }
     }
 
-    if (this.recenterTimer > 0) {
-      this.recenterTimer = Math.max(0, this.recenterTimer - dt);
-    }
-
     if (this.boardedTrainId) {
       const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
       const tData = entry?.mesh.userData?.trainData;
@@ -781,110 +632,122 @@ export class PlayerController {
         this.exitTrainToPlatform();
         return;
       }
-      this.playerPos.copy(entry.mesh.position);
-      this._syncBoyVisibilityAndPose(dt, false);
-      this._applyCamera(1, dt);
+
+      const prevPos = this.playerPos.clone();
+
+      if (this.moveTarget) {
+        const dx = this.moveTarget.x - this.playerPos.x;
+        const dz = this.moveTarget.z - this.playerPos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.14) {
+          const step = Math.min(dist, this.walkSpeed * 0.55 * dt);
+          this.playerPos.x += (dx / dist) * step;
+          this.playerPos.z += (dz / dist) * step;
+          this.characterYaw = lerpAngle(this.characterYaw, Math.atan2(dx, dz), Math.min(1, dt * 14));
+          this._syncBoyVisibilityAndPose(dt, true);
+        } else {
+          const cb = this.moveTarget.onArrive;
+          this.moveTarget = null;
+          this._syncBoyVisibilityAndPose(dt, false);
+          if (cb) cb();
+        }
+      } else {
+        this.playerPos.copy(entry.mesh.position);
+        this._syncBoyVisibilityAndPose(dt, false);
+      }
+
+      const deltaPos = this.playerPos.clone().sub(prevPos);
+      this._applyFollowCharacterPan(deltaPos, dt);
       return;
     }
 
-    let inputX = this.joyVec.x;
-    let inputY = this.joyVec.y;
+    const prevPos = this.playerPos.clone();
+    let isMoving = false;
 
-    if (Math.hypot(inputX, inputY) < 0.05) {
-      if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) inputY += 1;
-      if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) inputY -= 1;
-      if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) inputX += 1;
-      if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) inputX -= 1;
-    }
+    if (this.moveTarget) {
+      const dx = this.moveTarget.x - this.playerPos.x;
+      const dz = this.moveTarget.z - this.playerPos.z;
+      const dist = Math.hypot(dx, dz);
 
-    const mag = Math.min(1, Math.hypot(inputX, inputY));
-    const isMoving = mag > 0.06;
+      if (dist > 0.15) {
+        isMoving = true;
+        const step = Math.min(dist, this.walkSpeed * dt);
+        this.playerPos.x += (dx / dist) * step;
+        this.playerPos.z += (dz / dist) * step;
 
-    if (isMoving) {
-      const nx = inputX / Math.max(mag, 0.001);
-      const ny = inputY / Math.max(mag, 0.001);
-
-      const { fx, fz } = this._getCameraForwardXZ();
-      const { rx, rz } = this._getCameraRightXZ();
-
-      const moveDirX = fx * ny + rx * nx;
-      const moveDirZ = fz * ny + rz * nx;
-      const len = Math.max(Math.hypot(moveDirX, moveDirZ), 0.001);
-      const dirX = moveDirX / len;
-      const dirZ = moveDirZ / len;
-
-      const speed = (this.isSprinting ? this.sprintSpeed : this.walkSpeed) * mag;
-      this.playerPos.x = Math.max(-54, Math.min(54, this.playerPos.x + dirX * speed * dt));
-      this.playerPos.z = Math.max(-26, Math.min(26, this.playerPos.z + dirZ * speed * dt));
-
-      const targetCharacterYaw = Math.atan2(dirX, dirZ);
-      this.characterYaw = lerpAngle(this.characterYaw, targetCharacterYaw, Math.min(1, dt * 16));
-      this.boyRig.root.rotation.y = this.characterYaw;
-
-      // 只要在尾隨鎖定模式且角色正在走動（且右手未按住轉頭），鏡頭即穩定跟轉至小男孩身後
-      if (
-        this.perspective === 'THIRD_PERSON' &&
-        this.thirdPersonFollowMode === 'TAIL_LOCK' &&
-        this.lookPointerId === null
-      ) {
-        this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 6.5));
-        this.pitch += (DEFAULT_PITCH - this.pitch) * Math.min(1, dt * 4.5);
+        const targetYaw = Math.atan2(dx, dz);
+        this.characterYaw = lerpAngle(this.characterYaw, targetYaw, Math.min(1, dt * 14));
+      } else {
+        this.playerPos.x = this.moveTarget.x;
+        this.playerPos.z = this.moveTarget.z;
+        this.targetMarker.visible = false;
+        const cb = this.moveTarget.onArrive;
+        this.moveTarget = null;
+        this._setBannerText('小男孩已抵達指定位置！');
+        if (cb) cb();
       }
     }
 
-    if (this.perspective === 'THIRD_PERSON' && this.recenterTimer > 0 && this.lookPointerId === null) {
-      this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 10));
-      this.pitch += (DEFAULT_PITCH - this.pitch) * Math.min(1, dt * 10);
-    }
-
-    this._handleTicketGateFeedback();
+    const deltaPos = this.playerPos.clone().sub(prevPos);
     this._syncBoyVisibilityAndPose(dt, isMoving);
-    this._applyCamera(1, dt);
-    this._updateContextButtonLabel();
+    this._applyFollowCharacterPan(deltaPos, dt);
+    this._updateUIState();
   }
 
-  _updateContextButtonLabel() {
-    const btnCtx = document.getElementById('btn-context-action');
-    if (!btnCtx) return;
-    const ctx = this._computeContextAction();
-    if (ctx.label !== this.currentContextAction.label) {
-      this.currentContextAction = ctx;
-      btnCtx.textContent = ctx.label;
-    }
-  }
+  _applyFollowCharacterPan(deltaPos, dt) {
+    if (!this.followCharacterPan) return;
 
-  _handleTicketGateFeedback() {
-    const onB1 = Math.abs(this.playerPos.y - B1_GROUND_Y) < 1.0;
-    const nearGate = Math.abs(this.playerPos.x) < 10.5 && Math.abs(Math.abs(this.playerPos.z) - 17.5) < 1.3;
-    const now = performance.now();
+    this.camera.position.add(deltaPos);
+    this.controls.target.add(deltaPos);
 
-    if (onB1 && nearGate && now - this.lastGateToastTime > 3200) {
-      this.lastGateToastTime = now;
-      this.currentAction = 'GATE_SCAN';
-      this.actionTimer = 1.1;
-      this._setBannerText('嗶！小鐵道迷刷卡通過板橋站剪票閘門，前往手扶梯下 B2 月台！');
+    const charWorld = new THREE.Vector3(
+      this.playerPos.x,
+      this.playerPos.y + (this.boardedTrainId ? 1.3 : 0.7),
+      this.playerPos.z
+    );
+    const ndc = charWorld.clone().project(this.camera);
+    const edgeExceedX = Math.max(0, Math.abs(ndc.x) - 0.62);
+    const edgeExceedY = Math.max(0, Math.abs(ndc.y) - 0.58);
+
+    if (edgeExceedX > 0 || edgeExceedY > 0) {
+      const pullAlpha = Math.min(1, dt * 3.2 * (1 + (edgeExceedX + edgeExceedY) * 2));
+      const idealTarget = charWorld.clone();
+      const prevTarget = this.controls.target.clone();
+      this.controls.target.lerp(idealTarget, pullAlpha);
+      this.camera.position.add(this.controls.target.clone().sub(prevTarget));
     }
   }
 
   _syncBoyVisibilityAndPose(dt, isMoving) {
-    const isBoarded = Boolean(this.boardedTrainId);
-    const isFPS = this.perspective === 'FIRST_PERSON';
+    this.boyRig.root.visible = true;
 
-    this.boyRig.root.visible = !isFPS;
-    if (isFPS) return;
+    if (this.boardedTrainId) {
+      const baseCabinY = this.playerPos.y + 0.42;
+      this.boyRig.root.position.set(this.playerPos.x, baseCabinY, this.playerPos.z);
+      this.boyRig.root.rotation.y = this.characterYaw;
 
-    if (isBoarded) {
-      this.boyRig.root.position.set(this.playerPos.x, this.playerPos.y + 0.42, this.playerPos.z);
-      this.boyRig.root.rotation.y = 0;
-      this.boyRig.leftLegPivot.rotation.x = -Math.PI / 2.2;
-      this.boyRig.rightLegPivot.rotation.x = -Math.PI / 2.2;
-      this.boyRig.leftArmPivot.rotation.x = -0.35;
-      this.boyRig.rightArmPivot.rotation.x = -0.35;
-      this.boyRig.bodyGroup.position.y = 0;
-      return;
+      if (this.currentAction === 'SIT_SEAT') {
+        this.boyRig.leftLegPivot.rotation.x = -Math.PI / 2.2;
+        this.boyRig.rightLegPivot.rotation.x = -Math.PI / 2.2;
+        this.boyRig.leftArmPivot.rotation.x = -0.3;
+        this.boyRig.rightArmPivot.rotation.x = -0.3;
+        this.boyRig.bodyGroup.position.y = -0.14;
+        return;
+      }
+
+      if (this.currentAction === 'LOOK_WINDOW') {
+        this.boyRig.root.rotation.y = Math.PI / 2;
+        this.boyRig.leftLegPivot.rotation.x = 0;
+        this.boyRig.rightLegPivot.rotation.x = 0;
+        this.boyRig.leftArmPivot.rotation.x = -0.25;
+        this.boyRig.rightArmPivot.rotation.x = -0.55;
+        this.boyRig.bodyGroup.position.y = 0;
+        return;
+      }
     }
 
     this.boyRig.root.position.copy(this.playerPos);
+    this.boyRig.root.rotation.y = this.characterYaw;
 
     if (this.currentAction === 'WAVE_PHOTO') {
       const wave = Math.sin(performance.now() * 0.018) * 0.45;
@@ -896,26 +759,14 @@ export class PlayerController {
       return;
     }
 
-    if (this.currentAction === 'GATE_SCAN') {
-      this.boyRig.rightArmPivot.rotation.x = -1.1;
-      this.boyRig.leftArmPivot.rotation.x = 0;
-      this.boyRig.leftLegPivot.rotation.x = 0;
-      this.boyRig.rightLegPivot.rotation.x = 0;
-      this.boyRig.bodyGroup.position.y = 0;
-      return;
-    }
-
     if (isMoving) {
-      const freq = this.isSprinting ? 14.5 : 9.5;
-      const amp = this.isSprinting ? 0.85 : 0.52;
-      this.animPhase += dt * freq;
-
-      const swing = Math.sin(this.animPhase) * amp;
+      this.animPhase += dt * 10.5;
+      const swing = Math.sin(this.animPhase) * 0.56;
       this.boyRig.leftLegPivot.rotation.x = swing;
       this.boyRig.rightLegPivot.rotation.x = -swing;
       this.boyRig.leftArmPivot.rotation.x = -swing * 0.85;
       this.boyRig.rightArmPivot.rotation.x = swing * 0.85;
-      this.boyRig.bodyGroup.position.y = Math.abs(Math.cos(this.animPhase)) * (this.isSprinting ? 0.08 : 0.04);
+      this.boyRig.bodyGroup.position.y = Math.abs(Math.cos(this.animPhase)) * 0.045;
     } else {
       this.boyRig.leftLegPivot.rotation.x = 0;
       this.boyRig.rightLegPivot.rotation.x = 0;
@@ -923,67 +774,5 @@ export class PlayerController {
       this.boyRig.rightArmPivot.rotation.x = 0;
       this.boyRig.bodyGroup.position.y = 0;
     }
-  }
-
-  _applyCamera(lerpAlpha = 1, dt = 0.016) {
-    if (this.perspective === 'FIRST_PERSON') {
-      const eyeY = this.boardedTrainId
-        ? this.playerPos.y + CABIN_SEAT_OFFSET
-        : this.playerPos.y + FPS_EYE_OFFSET;
-
-      const desiredPos = new THREE.Vector3(this.playerPos.x, eyeY, this.playerPos.z);
-      this.camera.position.lerp(desiredPos, lerpAlpha);
-      const euler = new THREE.Euler(-this.pitch, this.lookYaw, 0, 'YXZ');
-      this.camera.quaternion.setFromEuler(euler);
-      return;
-    }
-
-    if (this.boardedTrainId) {
-      const { fx, fz } = this._getCameraForwardXZ();
-      const camPos = new THREE.Vector3(
-        this.playerPos.x - fx * 2.2,
-        this.playerPos.y + 2.35,
-        this.playerPos.z - fz * 2.2
-      );
-      this.camera.position.lerp(camPos, lerpAlpha);
-      this.camera.lookAt(this.playerPos.x, this.playerPos.y + 1.65, this.playerPos.z);
-      return;
-    }
-
-    const { fx, fz } = this._getCameraForwardXZ();
-    const backVec = new THREE.Vector3(-fx, 0, -fz);
-
-    const focusPoint = new THREE.Vector3(
-      this.playerPos.x,
-      this.playerPos.y + BOY_FOCUS_OFFSET,
-      this.playerPos.z
-    );
-
-    const cosPitch = Math.cos(this.pitch);
-    const sinPitch = Math.sin(this.pitch);
-    const offsetDir = new THREE.Vector3(
-      backVec.x * cosPitch,
-      sinPitch,
-      backVec.z * cosPitch
-    ).normalize();
-
-    const rawDesiredCamPos = focusPoint
-      .clone()
-      .addScaledVector(offsetDir, this.thirdPersonDistance);
-    rawDesiredCamPos.y = Math.max(this.playerPos.y + 1.42, rawDesiredCamPos.y);
-
-    const safeDist = this._computeOcclusionSafeDistance(focusPoint, rawDesiredCamPos);
-    const distAlpha = safeDist < this.currentCamDistance
-      ? Math.min(1, dt * 16)
-      : Math.min(1, dt * 6);
-    this.currentCamDistance += (safeDist - this.currentCamDistance) * distAlpha;
-
-    const finalCamPos = focusPoint
-      .clone()
-      .addScaledVector(offsetDir, this.currentCamDistance);
-    finalCamPos.y = Math.max(this.playerPos.y + 1.42, finalCamPos.y);
-
-    this.camera.position.copy(finalCamPos);
-    this.camera.lookAt(focusPoint);
   }
 }
