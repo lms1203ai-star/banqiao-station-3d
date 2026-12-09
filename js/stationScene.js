@@ -60,7 +60,7 @@ function createTerrazzoTileMaps(baseHex = '#3b4659', lineHex = '#232c3d') {
 
     bCtx.fillStyle = i % 2 === 0 ? '#b8b8b8' : '#747474';
     bCtx.beginPath();
-    bCtx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     bCtx.fill();
   }
 

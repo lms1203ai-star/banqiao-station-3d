@@ -356,7 +356,7 @@ if (clockEl && thsrListEl && traListEl) {
     });
 
     dom.addEventListener('pointerup', (e) => {
-      if (playerController?.mode === 'FPS') return;
+      if (!playerController?.controls.enabled) return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
 
       const rect = dom.getBoundingClientRect();
@@ -394,24 +394,27 @@ if (clockEl && thsrListEl && traListEl) {
 
   document.getElementById('btn-insp-follow')?.addEventListener('click', () => {
     if (selectedTrainForInspector && playerController) {
-      playerController.followTrainById(selectedTrainForInspector.id);
+      playerController.setFollowTrainMode(selectedTrainForInspector.id);
     }
   });
 
   document.getElementById('btn-view-god')?.addEventListener('click', () => {
-    playerController?.setMode('GOD');
+    playerController?.setGodView();
   });
 
   document.getElementById('btn-follow-train')?.addEventListener('click', () => {
-    playerController?.setMode('FOLLOW');
+    playerController?.setFollowTrainMode(null);
   });
 
   document.getElementById('btn-view-fps')?.addEventListener('click', () => {
-    playerController?.setMode('FPS');
-  });
-
-  document.getElementById('btn-exit-train')?.addEventListener('click', () => {
-    playerController?.exitTrainToPlatform();
+    if (!playerController) return;
+    playerController.perspective = 'THIRD_PERSON';
+    playerController.followTrainMode = false;
+    playerController.followedTrainId = null;
+    playerController.controls.enabled = false;
+    playerController._syncBoyVisibilityAndPose(0, false);
+    playerController._applyCamera(1);
+    playerController._updateUIState();
   });
 
   document.getElementById('btn-floor-toggle')?.addEventListener('click', () => {

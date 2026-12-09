@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>板橋車站 3D 雙鐵即時模擬器 v4 | Banqiao Station 3D</title>
+  <title>板橋車站 3D 雙鐵即時模擬器 v5 | Banqiao Station 3D</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
@@ -21,16 +21,19 @@
 <body>
   <div id="canvas-container"></div>
 
-  <div id="fps-banner" class="fps-banner hidden-el">
-    <span id="fps-status-text">第一人稱乘客模式 · 搖桿移動 / 滑動轉頭 / 點擊地板或列車走過去</span>
-    <button id="btn-exit-train" class="mini-action-btn hidden-el">下車回月台</button>
+  <div id="dynamic-joystick-ring" class="dynamic-joystick-ring hidden-el" aria-hidden="true">
+    <div id="dynamic-joystick-knob" class="dynamic-joystick-knob"></div>
   </div>
 
-  <div id="joystick-zone" class="joystick-zone hidden-el" aria-label="虛擬移動搖桿">
-    <div id="joystick-base" class="joystick-base">
-      <div id="joystick-knob" class="joystick-knob"></div>
-    </div>
+  <div id="fps-banner" class="fps-banner hidden-el">
+    <span id="fps-status-text">第三人稱探索 · 左半螢幕動態搖桿走動 / 右半螢幕滑動轉頭</span>
   </div>
+
+  <aside id="explorer-hud" class="explorer-hud hidden-el" aria-label="角色操作按鍵">
+    <button id="btn-context-action" class="action-fab primary-fab" type="button">揮手／拍照</button>
+    <button id="btn-sprint-toggle" class="action-fab sprint-fab" type="button">小跑步</button>
+    <button id="btn-perspective-toggle" class="action-fab view-fab" type="button">第一人稱</button>
+  </aside>
 
   <header class="hud-top">
     <div class="station-title">
@@ -86,9 +89,9 @@
   </aside>
 
   <footer class="hud-bottom">
-    <button class="nav-pill active" id="btn-view-god">上帝視角</button>
+    <button class="nav-pill" id="btn-view-god">上帝視角</button>
     <button class="nav-pill" id="btn-follow-train">跟隨列車</button>
-    <button class="nav-pill" id="btn-view-fps">第一人稱搭車</button>
+    <button class="nav-pill active" id="btn-view-fps">角色探索</button>
     <button class="nav-pill" id="btn-floor-toggle">B1/B2 透視</button>
     <button class="nav-pill active" id="btn-audio-toggle">進站廣播：開</button>
     <button class="nav-pill" id="btn-open-big-board">放大看板</button>
