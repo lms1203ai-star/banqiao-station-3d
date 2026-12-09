@@ -1,4 +1,4 @@
-const CACHE_NAME = 'banqiao-station-3d-v6';
+const CACHE_NAME = 'banqiao-station-3d-v6-1';
 const STATIC_ASSETS = [
   './',
   './index.html',

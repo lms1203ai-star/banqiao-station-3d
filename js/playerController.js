@@ -3,13 +3,15 @@ import { STATION_DIMS } from './stationScene.js';
 
 const B1_GROUND_Y = STATION_DIMS.b1FloorY + 0.3;
 const B2_PLATFORM_Y = STATION_DIMS.b2PlatformY;
-const BOY_FOCUS_OFFSET = 1.02;
+const BOY_FOCUS_OFFSET = 0.92;
 const FPS_EYE_OFFSET = 1.24;
 const CABIN_SEAT_OFFSET = 1.62;
 
-const MIN_CAM_DIST = 1.45;
-const MAX_CAM_DIST = 6.2;
-const DEFAULT_CAM_DIST = 4.2;
+// 確保第三人稱能完整看到小小鐵道迷全身的安全距離範圍
+const MIN_CAM_DIST = 2.25;
+const MAX_CAM_DIST = 6.4;
+const DEFAULT_CAM_DIST = 4.35;
+const DEFAULT_PITCH = 0.28;
 
 function normalizeAngle(rad) {
   let a = rad;
@@ -25,6 +27,31 @@ function lerpAngle(current, target, alpha) {
 
 function createLittleRailfanMesh() {
   const root = new THREE.Group();
+
+  // 腳下柔和發光辨識環：讓小朋友在人潮與月台中一眼認出操作的小鐵道迷
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.44, 32), ringMat);
+  footRing.rotation.x = -Math.PI / 2;
+  footRing.position.set(0, 0.025, 0);
+  root.add(footRing);
+
+  const innerDiscMat = new THREE.MeshBasicMaterial({
+    color: '#f97316',
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), innerDiscMat);
+  footDisc.rotation.x = -Math.PI / 2;
+  footDisc.position.set(0, 0.022, 0);
+  root.add(footDisc);
 
   const skinMat = new THREE.MeshStandardMaterial({ color: '#f5cba7', roughness: 0.6 });
   const hairMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 });
@@ -138,7 +165,9 @@ function createLittleRailfanMesh() {
     leftArmPivot,
     rightArmPivot,
     leftLegPivot,
-    rightLegPivot
+    rightLegPivot,
+    footRing,
+    ringMat
   };
 }
 
@@ -160,7 +189,7 @@ export class PlayerController {
     this.playerPos = new THREE.Vector3(-6, B1_GROUND_Y, 17.5);
     this.characterYaw = Math.PI / 2;
     this.yaw = -Math.PI / 2;
-    this.pitch = 0.2;
+    this.pitch = DEFAULT_PITCH;
     this.thirdPersonDistance = DEFAULT_CAM_DIST;
     this.currentCamDistance = DEFAULT_CAM_DIST;
 
@@ -212,6 +241,7 @@ export class PlayerController {
     this.controls.enabled = false;
     if (this.perspective === 'FIRST_PERSON') {
       this.yaw = normalizeAngle(this.characterYaw + Math.PI);
+      this.pitch = 0.04;
     } else {
       this.recenterCameraBehindCharacter(true);
     }
@@ -236,12 +266,13 @@ export class PlayerController {
   recenterCameraBehindCharacter(instant = false) {
     if (this.perspective === 'FIRST_PERSON') {
       this.yaw = normalizeAngle(this.characterYaw + Math.PI);
-      this.pitch = 0.06;
+      this.pitch = 0.04;
     } else {
       const targetCamYaw = normalizeAngle(this.characterYaw + Math.PI);
       if (instant) {
         this.yaw = targetCamYaw;
-        this.pitch = 0.2;
+        this.pitch = DEFAULT_PITCH;
+        this.currentCamDistance = this.thirdPersonDistance;
       } else {
         this.recenterTimer = 0.45;
         this.manualLookCooldown = 0;
@@ -570,7 +601,6 @@ export class PlayerController {
         this.lookMoved = true;
         this.lastLookPos = { x: e.clientX, y: e.clientY };
 
-        // 限制單幀最大角度跳躍，避免多指觸碰誤跳
         const clampedDx = Math.max(-48, Math.min(48, rawDx));
         const clampedDy = Math.max(-48, Math.min(48, rawDy));
 
@@ -578,7 +608,7 @@ export class PlayerController {
         this.lookVel.y = this.lookVel.y * 0.35 + clampedDy * 0.65;
 
         this.yaw = normalizeAngle(this.yaw - this.lookVel.x * 0.0048);
-        this.pitch = Math.max(-0.42, Math.min(0.85, this.pitch - this.lookVel.y * 0.0038));
+        this.pitch = Math.max(-0.35, Math.min(0.85, this.pitch - this.lookVel.y * 0.0038));
         this.manualLookCooldown = 1.6;
         this.recenterTimer = 0;
       }
@@ -658,7 +688,7 @@ export class PlayerController {
 
     dirVec.normalize();
     this.occlusionRaycaster.set(focusPoint, dirVec);
-    this.occlusionRaycaster.near = 0.25;
+    this.occlusionRaycaster.near = 0.45;
     this.occlusionRaycaster.far = fullDist;
 
     const colliders = [];
@@ -668,10 +698,23 @@ export class PlayerController {
 
     const hits = this.occlusionRaycaster.intersectObjects(colliders, true);
     for (const hit of hits) {
-      // 忽略地面平面與半透明光束/裝飾貼紙
-      if (hit.object?.material?.depthWrite === false) continue;
-      if (hit.face && Math.abs(hit.face.normal.y) > 0.85 && hit.point.y <= this.playerPos.y + 0.15) continue;
-      const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.38);
+      const obj = hit.object;
+      if (!obj || obj.isInstancedMesh) continue;
+      if (obj.material?.depthWrite === false || obj.material?.transparent) continue;
+      if (hit.face && Math.abs(hit.face.normal.y) > 0.8) continue;
+
+      // 僅針對大型實體牆柱、月台門與列車車廂做防穿牆縮距，排除小型裝飾與地面邊緣誤觸發
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      if (bb) {
+        const sizeX = bb.max.x - bb.min.x;
+        const sizeY = bb.max.y - bb.min.y;
+        const sizeZ = bb.max.z - bb.min.z;
+        const maxDim = Math.max(sizeX, sizeY, sizeZ);
+        if (maxDim < 1.2 || sizeY < 0.85) continue;
+      }
+
+      const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.45);
       return Math.min(fullDist, safeDist);
     }
 
@@ -695,6 +738,13 @@ export class PlayerController {
     }
 
     if (this.controls.enabled) return;
+
+    // 腳下辨識光圈呼吸動畫
+    if (this.boyRig.footRing && this.boyRig.root.visible) {
+      const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.08;
+      this.boyRig.footRing.scale.set(pulse, pulse, 1);
+      this.boyRig.ringMat.opacity = 0.65 + Math.sin(performance.now() * 0.006) * 0.2;
+    }
 
     if (this.actionTimer > 0) {
       this.actionTimer = Math.max(0, this.actionTimer - dt);
@@ -761,7 +811,6 @@ export class PlayerController {
       this.characterYaw = lerpAngle(this.characterYaw, targetCharacterYaw, Math.min(1, dt * 14));
       this.boyRig.root.rotation.y = this.characterYaw;
 
-      // 尾隨鎖定模式：移動時鏡頭溫和轉回角色正後方（若剛手動滑動轉頭則暫讓手動視角優先）
       if (
         this.perspective === 'THIRD_PERSON' &&
         this.thirdPersonFollowMode === 'TAIL_LOCK' &&
@@ -769,7 +818,6 @@ export class PlayerController {
         this.manualLookCooldown <= 0
       ) {
         const behindYaw = normalizeAngle(this.characterYaw + Math.PI);
-        // 避免往正後方倒退走時鏡頭劇烈翻轉，僅在往前或側向移動時溫和追尾
         if (ny > -0.35) {
           this.yaw = lerpAngle(this.yaw, behindYaw, Math.min(1, dt * 2.6));
         }
@@ -779,7 +827,7 @@ export class PlayerController {
     if (this.perspective === 'THIRD_PERSON' && this.recenterTimer > 0 && this.lookPointerId === null) {
       const behindYaw = normalizeAngle(this.characterYaw + Math.PI);
       this.yaw = lerpAngle(this.yaw, behindYaw, Math.min(1, dt * 8.5));
-      this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 8.5);
+      this.pitch += (DEFAULT_PITCH - this.pitch) * Math.min(1, dt * 8.5);
     }
 
     this._handleTicketGateFeedback();
@@ -894,12 +942,16 @@ export class PlayerController {
       return;
     }
 
-    // 以角色重心為唯一錨點計算相機位置與防穿牆距離
+    // 越肩清晰構圖：鏡頭略偏角色右後方，注視點略偏角色右側與上方，讓小鐵道迷落在畫面左側安全區（避開右側操作鍵與上方時刻表）
+    const rightVec = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const shoulderOffset = isPortrait ? 0.42 : 0.32;
+
     const focusPoint = new THREE.Vector3(
       this.playerPos.x,
       this.playerPos.y + BOY_FOCUS_OFFSET,
       this.playerPos.z
-    );
+    ).addScaledVector(rightVec, shoulderOffset);
 
     const cosPitch = Math.cos(this.pitch);
     const sinPitch = Math.sin(this.pitch);
@@ -909,21 +961,25 @@ export class PlayerController {
       Math.cos(this.yaw) * cosPitch
     ).normalize();
 
-    const rawDesiredCamPos = focusPoint.clone().addScaledVector(offsetDir, this.thirdPersonDistance);
-    rawDesiredCamPos.y = Math.max(this.playerPos.y + 0.55, rawDesiredCamPos.y);
+    const rawDesiredCamPos = focusPoint
+      .clone()
+      .addScaledVector(offsetDir, this.thirdPersonDistance)
+      .addScaledVector(rightVec, 0.25);
+    rawDesiredCamPos.y = Math.max(this.playerPos.y + 1.35, rawDesiredCamPos.y);
 
     const safeDist = this._computeOcclusionSafeDistance(focusPoint, rawDesiredCamPos);
-    // 拉近時快速反應避免穿牆，拉遠時平滑恢復避免鏡頭閃爍
     const distAlpha = safeDist < this.currentCamDistance
-      ? Math.min(1, dt * 18)
+      ? Math.min(1, dt * 16)
       : Math.min(1, dt * 6);
     this.currentCamDistance += (safeDist - this.currentCamDistance) * distAlpha;
 
-    const finalCamPos = focusPoint.clone().addScaledVector(offsetDir, this.currentCamDistance);
-    finalCamPos.y = Math.max(this.playerPos.y + 0.55, finalCamPos.y);
+    const finalCamPos = focusPoint
+      .clone()
+      .addScaledVector(offsetDir, this.currentCamDistance)
+      .addScaledVector(rightVec, 0.25);
+    finalCamPos.y = Math.max(this.playerPos.y + 1.35, finalCamPos.y);
 
-    // 直接基於當前幀錨點定位（避免位移滯後拉偏），保留極短阻尼平滑
-    this.camera.position.lerp(finalCamPos, Math.max(0.45, lerpAlpha));
+    this.camera.position.lerp(finalCamPos, Math.max(0.5, lerpAlpha));
     this.camera.lookAt(focusPoint);
   }
 }
