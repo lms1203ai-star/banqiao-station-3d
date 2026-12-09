@@ -192,7 +192,6 @@ export class PlayerController {
     this.currentCamDistance = initialDist;
 
     this.recenterTimer = 0;
-    this.manualLookCooldown = 0;
 
     this.walkSpeed = 6.5;
     this.sprintSpeed = 11.5;
@@ -292,10 +291,8 @@ export class PlayerController {
         this.pitch = DEFAULT_PITCH;
         this.currentCamDistance = this.thirdPersonDistance;
         this.recenterTimer = 0;
-        this.manualLookCooldown = 0;
       } else {
         this.recenterTimer = 0.35;
-        this.manualLookCooldown = 0;
       }
     }
     if (instant) {
@@ -629,7 +626,6 @@ export class PlayerController {
 
         this.lookYaw = normalizeAngle(this.lookYaw - this.lookVel.x * 0.005);
         this.pitch = Math.max(-0.15, Math.min(0.65, this.pitch - this.lookVel.y * 0.0035));
-        this.manualLookCooldown = 1.6;
         this.recenterTimer = 0;
       }
     });
@@ -774,10 +770,6 @@ export class PlayerController {
       }
     }
 
-    if (this.manualLookCooldown > 0) {
-      this.manualLookCooldown = Math.max(0, this.manualLookCooldown - dt);
-    }
-
     if (this.recenterTimer > 0) {
       this.recenterTimer = Math.max(0, this.recenterTimer - dt);
     }
@@ -826,18 +818,17 @@ export class PlayerController {
       this.playerPos.z = Math.max(-26, Math.min(26, this.playerPos.z + dirZ * speed * dt));
 
       const targetCharacterYaw = Math.atan2(dirX, dirZ);
-      this.characterYaw = lerpAngle(this.characterYaw, targetCharacterYaw, Math.min(1, dt * 14));
+      this.characterYaw = lerpAngle(this.characterYaw, targetCharacterYaw, Math.min(1, dt * 16));
       this.boyRig.root.rotation.y = this.characterYaw;
 
+      // 只要在尾隨鎖定模式且角色正在走動（且右手未按住轉頭），鏡頭即穩定跟轉至小男孩身後
       if (
         this.perspective === 'THIRD_PERSON' &&
         this.thirdPersonFollowMode === 'TAIL_LOCK' &&
-        this.lookPointerId === null &&
-        this.manualLookCooldown <= 0
+        this.lookPointerId === null
       ) {
-        if (ny > -0.35) {
-          this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 2.4));
-        }
+        this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 6.5));
+        this.pitch += (DEFAULT_PITCH - this.pitch) * Math.min(1, dt * 4.5);
       }
     }
 
