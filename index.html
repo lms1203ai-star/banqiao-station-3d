@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f172a" />
-  <title>板橋車站 3D 雙鐵即時模擬器 v5 | Banqiao Station 3D</title>
+  <title>板橋車站 3D 雙鐵即時模擬器 v6 | Banqiao Station 3D</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
@@ -26,12 +26,14 @@
   </div>
 
   <div id="fps-banner" class="fps-banner hidden-el">
-    <span id="fps-status-text">第三人稱探索 · 左半螢幕動態搖桿走動 / 右半螢幕滑動轉頭</span>
+    <span id="fps-status-text">尾隨鎖定 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭</span>
   </div>
 
   <aside id="explorer-hud" class="explorer-hud hidden-el" aria-label="角色操作按鍵">
     <button id="btn-context-action" class="action-fab primary-fab" type="button">揮手／拍照</button>
     <button id="btn-sprint-toggle" class="action-fab sprint-fab" type="button">小跑步</button>
+    <button id="btn-camera-follow-mode" class="action-fab mode-fab active" type="button">鏡頭：尾隨</button>
+    <button id="btn-camera-recenter" class="action-fab recenter-fab" type="button">回正視角</button>
     <button id="btn-perspective-toggle" class="action-fab view-fab" type="button">第一人稱</button>
   </aside>
 

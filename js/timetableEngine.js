@@ -412,8 +412,9 @@ if (clockEl && thsrListEl && traListEl) {
     playerController.followTrainMode = false;
     playerController.followedTrainId = null;
     playerController.controls.enabled = false;
+    playerController.recenterCameraBehindCharacter(true);
     playerController._syncBoyVisibilityAndPose(0, false);
-    playerController._applyCamera(1);
+    playerController._applyCamera(1, 0.016);
     playerController._updateUIState();
   });
 

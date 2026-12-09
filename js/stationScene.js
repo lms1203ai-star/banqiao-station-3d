@@ -635,7 +635,7 @@ export class StationScene {
       });
 
       const decalTex = createFloorQueueDecalTexture(isTHSR ? '高鐵排隊區' : '台鐵候車區', accentColor);
-      const decalMat = new THREE.MeshBasicMaterial({ map: decalTex });
+      const decalMat = new THREE.MeshBasicMaterial({ map: decalTex, depthWrite: false });
       for (let x = -36; x <= 36; x += 18) {
         [-platWidth / 2 + 0.85, platWidth / 2 - 0.85].forEach((dz) => {
           const decal = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.65), decalMat);

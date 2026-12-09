@@ -3,9 +3,25 @@ import { STATION_DIMS } from './stationScene.js';
 
 const B1_GROUND_Y = STATION_DIMS.b1FloorY + 0.3;
 const B2_PLATFORM_Y = STATION_DIMS.b2PlatformY;
-const BOY_EYE_OFFSET = 1.18;
+const BOY_FOCUS_OFFSET = 1.02;
 const FPS_EYE_OFFSET = 1.24;
 const CABIN_SEAT_OFFSET = 1.62;
+
+const MIN_CAM_DIST = 1.45;
+const MAX_CAM_DIST = 6.2;
+const DEFAULT_CAM_DIST = 4.2;
+
+function normalizeAngle(rad) {
+  let a = rad;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+function lerpAngle(current, target, alpha) {
+  const diff = normalizeAngle(target - current);
+  return current + diff * alpha;
+}
 
 function createLittleRailfanMesh() {
   const root = new THREE.Group();
@@ -135,13 +151,21 @@ export class PlayerController {
     this.domElement = stationScene.renderer.domElement;
 
     this.perspective = 'THIRD_PERSON';
+    // 'TAIL_LOCK' (尾隨鎖定) | 'FREE_ORBIT' (自由環視＋目標點鎖定)
+    this.thirdPersonFollowMode = 'TAIL_LOCK';
+
     this.followTrainMode = false;
     this.followedTrainId = null;
 
     this.playerPos = new THREE.Vector3(-6, B1_GROUND_Y, 17.5);
+    this.characterYaw = Math.PI / 2;
     this.yaw = -Math.PI / 2;
-    this.pitch = 0.14;
-    this.thirdPersonDistance = 4.6;
+    this.pitch = 0.2;
+    this.thirdPersonDistance = DEFAULT_CAM_DIST;
+    this.currentCamDistance = DEFAULT_CAM_DIST;
+
+    this.recenterTimer = 0;
+    this.manualLookCooldown = 0;
 
     this.walkSpeed = 6.2;
     this.sprintSpeed = 11.2;
@@ -158,6 +182,7 @@ export class PlayerController {
     this.lookPointerId = null;
     this.lastLookPos = { x: 0, y: 0 };
     this.lookMoved = false;
+    this.lookVel = { x: 0, y: 0 };
 
     this.keysDown = new Set();
 
@@ -166,9 +191,11 @@ export class PlayerController {
     this.currentContextAction = { type: 'WAVE_PHOTO', label: '揮手／拍照', targetTrainId: null };
 
     this.raycaster = new THREE.Raycaster();
+    this.occlusionRaycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
 
     this.boyRig = createLittleRailfanMesh();
+    this.boyRig.root.rotation.y = this.characterYaw;
     this.stationScene.scene.add(this.boyRig.root);
     this._syncBoyVisibilityAndPose(0, false);
 
@@ -183,9 +210,46 @@ export class PlayerController {
     this.followTrainMode = false;
     this.followedTrainId = null;
     this.controls.enabled = false;
+    if (this.perspective === 'FIRST_PERSON') {
+      this.yaw = normalizeAngle(this.characterYaw + Math.PI);
+    } else {
+      this.recenterCameraBehindCharacter(true);
+    }
     this._syncBoyVisibilityAndPose(0, false);
-    this._applyCamera(0.18);
+    this._applyCamera(1, 0.016);
     this._updateUIState();
+  }
+
+  toggleThirdPersonFollowMode() {
+    if (this.perspective !== 'THIRD_PERSON') {
+      this.perspective = 'THIRD_PERSON';
+    }
+    this.thirdPersonFollowMode =
+      this.thirdPersonFollowMode === 'TAIL_LOCK' ? 'FREE_ORBIT' : 'TAIL_LOCK';
+
+    if (this.thirdPersonFollowMode === 'TAIL_LOCK') {
+      this.recenterCameraBehindCharacter(false);
+    }
+    this._updateUIState();
+  }
+
+  recenterCameraBehindCharacter(instant = false) {
+    if (this.perspective === 'FIRST_PERSON') {
+      this.yaw = normalizeAngle(this.characterYaw + Math.PI);
+      this.pitch = 0.06;
+    } else {
+      const targetCamYaw = normalizeAngle(this.characterYaw + Math.PI);
+      if (instant) {
+        this.yaw = targetCamYaw;
+        this.pitch = 0.2;
+      } else {
+        this.recenterTimer = 0.45;
+        this.manualLookCooldown = 0;
+      }
+    }
+    if (instant) {
+      this._applyCamera(1, 0.016);
+    }
   }
 
   setGodView() {
@@ -244,8 +308,9 @@ export class PlayerController {
     this.playerPos.y = onB1 ? B2_PLATFORM_Y : B1_GROUND_Y;
     this.playerPos.x = 20;
     this.playerPos.z = onB1 ? 15.5 : 17.5;
+    this.recenterCameraBehindCharacter(true);
     this._setBannerText(onB1 ? '已抵達 B2 雙鐵月台層' : '已返回 B1 穿堂層');
-    this._applyCamera(1);
+    this._applyCamera(1, 0.016);
   }
 
   exitTrainToPlatform() {
@@ -260,8 +325,9 @@ export class PlayerController {
     } else {
       this.playerPos.set(0, B2_PLATFORM_Y, 13.5);
     }
+    this.recenterCameraBehindCharacter(true);
     this._syncBoyVisibilityAndPose(0, false);
-    this._applyCamera(1);
+    this._applyCamera(1, 0.016);
     this._updateUIState();
   }
 
@@ -303,7 +369,7 @@ export class PlayerController {
     this.boardedTrainId = trainId;
     this.isSprinting = false;
     this._syncBoyVisibilityAndPose(0, false);
-    this._applyCamera(1);
+    this._applyCamera(1, 0.016);
     this._updateUIState();
   }
 
@@ -318,6 +384,8 @@ export class PlayerController {
     const bannerEl = document.getElementById('fps-banner');
     const btnPersp = document.getElementById('btn-perspective-toggle');
     const btnCtx = document.getElementById('btn-context-action');
+    const btnMode = document.getElementById('btn-camera-follow-mode');
+    const btnRecenter = document.getElementById('btn-camera-recenter');
 
     const btnGod = document.getElementById('btn-view-god');
     const btnFollow = document.getElementById('btn-follow-train');
@@ -342,6 +410,18 @@ export class PlayerController {
       btnPersp.classList.toggle('active', this.perspective === 'FIRST_PERSON');
     }
 
+    if (btnMode) {
+      const isTail = this.thirdPersonFollowMode === 'TAIL_LOCK';
+      btnMode.textContent = isTail ? '鏡頭：尾隨' : '鏡頭：自由';
+      btnMode.classList.toggle('active', isTail);
+      btnMode.classList.toggle('free-mode', !isTail);
+      btnMode.classList.toggle('hidden-el', this.perspective === 'FIRST_PERSON');
+    }
+
+    if (btnRecenter) {
+      btnRecenter.classList.toggle('hidden-el', this.perspective === 'FIRST_PERSON');
+    }
+
     const ctx = this._computeContextAction();
     this.currentContextAction = ctx;
     if (btnCtx) {
@@ -356,12 +436,12 @@ export class PlayerController {
             ? `已就座搭乘：${tData.modelName} #${tData.trainNo}（往 ${tData.destination}）· 右滑環顧窗外`
             : '列車客艙搭乘中'
         );
+      } else if (this.perspective === 'FIRST_PERSON') {
+        this._setBannerText('第一人稱小男孩視角 · 左半螢幕搖桿走動 / 右半螢幕滑動轉頭');
+      } else if (this.thirdPersonFollowMode === 'TAIL_LOCK') {
+        this._setBannerText('尾隨鎖定 · 轉彎時鏡頭自動跟轉至身後（點「回正視角」立即對齊）');
       } else {
-        this._setBannerText(
-          this.perspective === 'THIRD_PERSON'
-            ? '第三人稱探索 · 左半螢幕動態搖桿走動 / 右半螢幕滑動轉頭'
-            : '第一人稱小男孩視角 · 左半螢幕動態搖桿走動 / 右半螢幕滑動轉頭'
-        );
+        this._setBannerText('自由環視 · 鎖定小鐵道迷為中心，右半螢幕可自由旋轉看列車');
       }
     }
   }
@@ -370,6 +450,16 @@ export class PlayerController {
     document.getElementById('btn-perspective-toggle')?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.togglePerspective();
+    });
+
+    document.getElementById('btn-camera-follow-mode')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleThirdPersonFollowMode();
+    });
+
+    document.getElementById('btn-camera-recenter')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.recenterCameraBehindCharacter(false);
     });
 
     document.getElementById('btn-context-action')?.addEventListener('click', (e) => {
@@ -398,6 +488,8 @@ export class PlayerController {
     const dynRing = document.getElementById('dynamic-joystick-ring');
     const dynKnob = document.getElementById('dynamic-joystick-knob');
     const maxRadius = 42;
+    const joyDeadZone = 5;
+    const lookDeadZone = 3.5;
 
     const positionJoystick = (clientX, clientY) => {
       if (!dynRing || !dynKnob) return;
@@ -412,6 +504,14 @@ export class PlayerController {
       let dx = clientX - this.joyOrigin.x;
       let dy = clientY - this.joyOrigin.y;
       const dist = Math.hypot(dx, dy);
+
+      if (dist < joyDeadZone) {
+        dynKnob.style.transform = 'translate(0px, 0px)';
+        this.joyVec.x = 0;
+        this.joyVec.y = 0;
+        return;
+      }
+
       if (dist > maxRadius) {
         dx = (dx / dist) * maxRadius;
         dy = (dy / dist) * maxRadius;
@@ -429,17 +529,24 @@ export class PlayerController {
     };
 
     this.domElement.addEventListener('pointerdown', (e) => {
-      if (this.controls.enabled || this.boardedTrainId) return;
+      if (this.controls.enabled) return;
 
       const halfWidth = window.innerWidth * 0.5;
-      if (e.clientX < halfWidth && this.joyPointerId === null) {
+      if (!this.boardedTrainId && e.clientX < halfWidth && this.joyPointerId === null) {
         this.joyPointerId = e.pointerId;
         this.joyOrigin = { x: e.clientX, y: e.clientY };
         positionJoystick(e.clientX, e.clientY);
+        try {
+          this.domElement.setPointerCapture(e.pointerId);
+        } catch (_) {}
       } else if (this.lookPointerId === null) {
         this.lookPointerId = e.pointerId;
         this.lastLookPos = { x: e.clientX, y: e.clientY };
         this.lookMoved = false;
+        this.lookVel = { x: 0, y: 0 };
+        try {
+          this.domElement.setPointerCapture(e.pointerId);
+        } catch (_) {}
       }
     });
 
@@ -452,23 +559,45 @@ export class PlayerController {
       }
 
       if (e.pointerId === this.lookPointerId) {
-        const dx = e.clientX - this.lastLookPos.x;
-        const dy = e.clientY - this.lastLookPos.y;
-        if (Math.hypot(dx, dy) > 4) this.lookMoved = true;
+        const rawDx = e.clientX - this.lastLookPos.x;
+        const rawDy = e.clientY - this.lastLookPos.y;
+        const stepDist = Math.hypot(rawDx, rawDy);
+
+        if (!this.lookMoved && stepDist < lookDeadZone) {
+          return;
+        }
+
+        this.lookMoved = true;
         this.lastLookPos = { x: e.clientX, y: e.clientY };
 
-        this.yaw -= dx * 0.0052;
-        this.pitch = Math.max(-0.85, Math.min(0.95, this.pitch - dy * 0.0042));
+        // 限制單幀最大角度跳躍，避免多指觸碰誤跳
+        const clampedDx = Math.max(-48, Math.min(48, rawDx));
+        const clampedDy = Math.max(-48, Math.min(48, rawDy));
+
+        this.lookVel.x = this.lookVel.x * 0.35 + clampedDx * 0.65;
+        this.lookVel.y = this.lookVel.y * 0.35 + clampedDy * 0.65;
+
+        this.yaw = normalizeAngle(this.yaw - this.lookVel.x * 0.0048);
+        this.pitch = Math.max(-0.42, Math.min(0.85, this.pitch - this.lookVel.y * 0.0038));
+        this.manualLookCooldown = 1.6;
+        this.recenterTimer = 0;
       }
     });
 
     const releasePointer = (e) => {
+      try {
+        if (this.domElement.hasPointerCapture(e.pointerId)) {
+          this.domElement.releasePointerCapture(e.pointerId);
+        }
+      } catch (_) {}
+
       if (e.pointerId === this.joyPointerId) {
         hideJoystick();
       }
       if (e.pointerId === this.lookPointerId) {
         const wasTap = !this.lookMoved;
         this.lookPointerId = null;
+        this.lookVel = { x: 0, y: 0 };
         if (wasTap && !this.boardedTrainId && !this.controls.enabled) {
           this._handleTapTrainOrSign(e.clientX, e.clientY);
         }
@@ -487,6 +616,12 @@ export class PlayerController {
       }
       if (!this.controls.enabled && e.code === 'KeyE') {
         this.triggerContextualAction();
+      }
+      if (!this.controls.enabled && e.code === 'KeyR') {
+        this.recenterCameraBehindCharacter(false);
+      }
+      if (!this.controls.enabled && e.code === 'KeyC') {
+        this.toggleThirdPersonFollowMode();
       }
     });
 
@@ -516,6 +651,33 @@ export class PlayerController {
     }
   }
 
+  _computeOcclusionSafeDistance(focusPoint, desiredCamPos) {
+    const dirVec = new THREE.Vector3().subVectors(desiredCamPos, focusPoint);
+    const fullDist = dirVec.length();
+    if (fullDist <= MIN_CAM_DIST) return MIN_CAM_DIST;
+
+    dirVec.normalize();
+    this.occlusionRaycaster.set(focusPoint, dirVec);
+    this.occlusionRaycaster.near = 0.25;
+    this.occlusionRaycaster.far = fullDist;
+
+    const colliders = [];
+    if (this.stationScene.b1Group?.visible) colliders.push(...this.stationScene.b1Group.children);
+    if (this.stationScene.b2Group?.visible) colliders.push(...this.stationScene.b2Group.children);
+    if (this.stationScene.trainsGroup?.visible) colliders.push(...this.stationScene.trainsGroup.children);
+
+    const hits = this.occlusionRaycaster.intersectObjects(colliders, true);
+    for (const hit of hits) {
+      // 忽略地面平面與半透明光束/裝飾貼紙
+      if (hit.object?.material?.depthWrite === false) continue;
+      if (hit.face && Math.abs(hit.face.normal.y) > 0.85 && hit.point.y <= this.playerPos.y + 0.15) continue;
+      const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.38);
+      return Math.min(fullDist, safeDist);
+    }
+
+    return Math.min(MAX_CAM_DIST, Math.max(MIN_CAM_DIST, fullDist));
+  }
+
   update(dt) {
     if (this.followTrainMode) {
       if (!this.followedTrainId || !this.trainFactory?.activeTrains.has(this.followedTrainId)) {
@@ -542,6 +704,14 @@ export class PlayerController {
       }
     }
 
+    if (this.manualLookCooldown > 0) {
+      this.manualLookCooldown = Math.max(0, this.manualLookCooldown - dt);
+    }
+
+    if (this.recenterTimer > 0) {
+      this.recenterTimer = Math.max(0, this.recenterTimer - dt);
+    }
+
     if (this.boardedTrainId) {
       const entry = this.trainFactory?.activeTrains.get(this.boardedTrainId);
       const tData = entry?.mesh.userData?.trainData;
@@ -551,7 +721,7 @@ export class PlayerController {
       }
       this.playerPos.copy(entry.mesh.position);
       this._syncBoyVisibilityAndPose(dt, false);
-      this._applyCamera(1);
+      this._applyCamera(1, dt);
       return;
     }
 
@@ -587,15 +757,34 @@ export class PlayerController {
       this.playerPos.x = Math.max(-56, Math.min(56, this.playerPos.x + dirX * speed * dt));
       this.playerPos.z = Math.max(-28, Math.min(28, this.playerPos.z + dirZ * speed * dt));
 
-      if (this.perspective === 'THIRD_PERSON') {
-        const targetCharacterYaw = Math.atan2(dirX, dirZ);
-        this.boyRig.root.rotation.y = targetCharacterYaw;
+      const targetCharacterYaw = Math.atan2(dirX, dirZ);
+      this.characterYaw = lerpAngle(this.characterYaw, targetCharacterYaw, Math.min(1, dt * 14));
+      this.boyRig.root.rotation.y = this.characterYaw;
+
+      // 尾隨鎖定模式：移動時鏡頭溫和轉回角色正後方（若剛手動滑動轉頭則暫讓手動視角優先）
+      if (
+        this.perspective === 'THIRD_PERSON' &&
+        this.thirdPersonFollowMode === 'TAIL_LOCK' &&
+        this.lookPointerId === null &&
+        this.manualLookCooldown <= 0
+      ) {
+        const behindYaw = normalizeAngle(this.characterYaw + Math.PI);
+        // 避免往正後方倒退走時鏡頭劇烈翻轉，僅在往前或側向移動時溫和追尾
+        if (ny > -0.35) {
+          this.yaw = lerpAngle(this.yaw, behindYaw, Math.min(1, dt * 2.6));
+        }
       }
+    }
+
+    if (this.perspective === 'THIRD_PERSON' && this.recenterTimer > 0 && this.lookPointerId === null) {
+      const behindYaw = normalizeAngle(this.characterYaw + Math.PI);
+      this.yaw = lerpAngle(this.yaw, behindYaw, Math.min(1, dt * 8.5));
+      this.pitch += (0.2 - this.pitch) * Math.min(1, dt * 8.5);
     }
 
     this._handleTicketGateFeedback();
     this._syncBoyVisibilityAndPose(dt, isMoving);
-    this._applyCamera(Math.min(1, dt * 12));
+    this._applyCamera(Math.min(1, dt * 16), dt);
     this._updateContextButtonLabel();
   }
 
@@ -681,7 +870,7 @@ export class PlayerController {
     }
   }
 
-  _applyCamera(lerpAlpha = 1) {
+  _applyCamera(lerpAlpha = 1, dt = 0.016) {
     if (this.perspective === 'FIRST_PERSON') {
       const eyeY = this.boardedTrainId
         ? this.playerPos.y + CABIN_SEAT_OFFSET
@@ -705,20 +894,36 @@ export class PlayerController {
       return;
     }
 
-    const horizDist = Math.cos(this.pitch) * this.thirdPersonDistance;
-    const vertDist = Math.sin(this.pitch) * this.thirdPersonDistance + BOY_EYE_OFFSET;
-
-    const desiredCamPos = new THREE.Vector3(
-      this.playerPos.x + Math.sin(this.yaw) * horizDist,
-      this.playerPos.y + Math.max(0.85, vertDist),
-      this.playerPos.z + Math.cos(this.yaw) * horizDist
-    );
-
-    this.camera.position.lerp(desiredCamPos, lerpAlpha);
-    this.camera.lookAt(
+    // 以角色重心為唯一錨點計算相機位置與防穿牆距離
+    const focusPoint = new THREE.Vector3(
       this.playerPos.x,
-      this.playerPos.y + BOY_EYE_OFFSET * 0.85,
+      this.playerPos.y + BOY_FOCUS_OFFSET,
       this.playerPos.z
     );
+
+    const cosPitch = Math.cos(this.pitch);
+    const sinPitch = Math.sin(this.pitch);
+    const offsetDir = new THREE.Vector3(
+      Math.sin(this.yaw) * cosPitch,
+      sinPitch,
+      Math.cos(this.yaw) * cosPitch
+    ).normalize();
+
+    const rawDesiredCamPos = focusPoint.clone().addScaledVector(offsetDir, this.thirdPersonDistance);
+    rawDesiredCamPos.y = Math.max(this.playerPos.y + 0.55, rawDesiredCamPos.y);
+
+    const safeDist = this._computeOcclusionSafeDistance(focusPoint, rawDesiredCamPos);
+    // 拉近時快速反應避免穿牆，拉遠時平滑恢復避免鏡頭閃爍
+    const distAlpha = safeDist < this.currentCamDistance
+      ? Math.min(1, dt * 18)
+      : Math.min(1, dt * 6);
+    this.currentCamDistance += (safeDist - this.currentCamDistance) * distAlpha;
+
+    const finalCamPos = focusPoint.clone().addScaledVector(offsetDir, this.currentCamDistance);
+    finalCamPos.y = Math.max(this.playerPos.y + 0.55, finalCamPos.y);
+
+    // 直接基於當前幀錨點定位（避免位移滯後拉偏），保留極短阻尼平滑
+    this.camera.position.lerp(finalCamPos, Math.max(0.45, lerpAlpha));
+    this.camera.lookAt(focusPoint);
   }
 }
