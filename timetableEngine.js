@@ -274,6 +274,19 @@ const traListEl = document.getElementById('tra-live-list');
 const sourceBadgeEl = document.getElementById('data-source-badge');
 const floorBadgeEl = document.getElementById('floor-mode-badge');
 const boardPanelEl = document.getElementById('board-panel');
+const btnToggleBoards = document.getElementById('btn-toggle-boards');
+
+function syncBoardToggleVisual() {
+  if (!boardPanelEl || !btnToggleBoards) return;
+  const isVisible = !boardPanelEl.classList.contains('hidden-panel');
+  btnToggleBoards.classList.toggle('active-toggle', isVisible);
+}
+
+function setBoardPanelVisible(visible) {
+  if (!boardPanelEl) return;
+  boardPanelEl.classList.toggle('hidden-panel', !visible);
+  syncBoardToggleVisual();
+}
 
 export const engine = new TimetableEngine();
 export const stationScene = canvasContainer ? new StationScene(canvasContainer) : null;
@@ -281,6 +294,8 @@ export const trainFactory = stationScene ? new TrainFactory(stationScene.trainsG
 export const playerController = (stationScene && trainFactory) ? new PlayerController(stationScene, trainFactory) : null;
 export const soundEngine = new StationSoundEngine();
 export const passengerSystem = stationScene ? new PassengerSystem(stationScene.b2Group) : null;
+
+syncBoardToggleVisual();
 
 let selectedTrainForInspector = null;
 
@@ -395,15 +410,18 @@ if (clockEl && thsrListEl && traListEl) {
   document.getElementById('btn-insp-follow')?.addEventListener('click', () => {
     if (selectedTrainForInspector && playerController) {
       playerController.setFollowTrainMode(selectedTrainForInspector.id);
+      setBoardPanelVisible(true);
     }
   });
 
   document.getElementById('btn-view-god')?.addEventListener('click', () => {
     playerController?.setGodView();
+    setBoardPanelVisible(true);
   });
 
   document.getElementById('btn-follow-train')?.addEventListener('click', () => {
     playerController?.setFollowTrainMode(null);
+    setBoardPanelVisible(true);
   });
 
   document.getElementById('btn-view-fps')?.addEventListener('click', () => {
@@ -416,6 +434,7 @@ if (clockEl && thsrListEl && traListEl) {
     playerController._syncBoyVisibilityAndPose(0, false);
     playerController._applyCamera(1, 0.016);
     playerController._updateUIState();
+    setBoardPanelVisible(false);
   });
 
   document.getElementById('btn-floor-toggle')?.addEventListener('click', () => {
@@ -423,8 +442,10 @@ if (clockEl && thsrListEl && traListEl) {
     floorBadgeEl.textContent = stationScene.cycleFloorMode();
   });
 
-  document.getElementById('btn-toggle-boards')?.addEventListener('click', () => {
-    boardPanelEl?.classList.toggle('hidden-panel');
+  btnToggleBoards?.addEventListener('click', () => {
+    if (!boardPanelEl) return;
+    const willShow = boardPanelEl.classList.contains('hidden-panel');
+    setBoardPanelVisible(willShow);
   });
 
   const btnAudio = document.getElementById('btn-audio-toggle');

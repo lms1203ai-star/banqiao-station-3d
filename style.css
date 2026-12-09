@@ -13,6 +13,8 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
   user-select: none;
 }
 
@@ -34,12 +36,14 @@ html, body {
   position: fixed;
   inset: 0;
   z-index: 1;
+  touch-action: none;
 }
 
 #canvas-container canvas {
   display: block;
   width: 100% !important;
   height: 100% !important;
+  touch-action: none;
 }
 
 .dynamic-joystick-ring {
@@ -231,6 +235,12 @@ html, body {
 .icon-btn {
   background: rgba(255, 255, 255, 0.09);
   color: var(--text-main);
+}
+
+.icon-btn.active-toggle {
+  background: rgba(56, 189, 248, 0.25);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.45);
 }
 
 .fps-banner {

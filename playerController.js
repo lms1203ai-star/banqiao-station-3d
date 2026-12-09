@@ -3,13 +3,13 @@ import { STATION_DIMS } from './stationScene.js';
 
 const B1_GROUND_Y = STATION_DIMS.b1FloorY + 0.3;
 const B2_PLATFORM_Y = STATION_DIMS.b2PlatformY;
-const BOY_FOCUS_OFFSET = 1.15;
+const BOY_FOCUS_OFFSET = 0.78;
 const FPS_EYE_OFFSET = 1.24;
 const CABIN_SEAT_OFFSET = 1.62;
 
-const MIN_CAM_DIST = 2.6;
+const MIN_CAM_DIST = 2.8;
 const MAX_CAM_DIST = 6.8;
-const DEFAULT_PITCH = 0.22;
+const DEFAULT_PITCH = 0.08;
 
 function normalizeAngle(rad) {
   let a = rad;
@@ -29,11 +29,11 @@ function createLittleRailfanMesh() {
   const ringMat = new THREE.MeshBasicMaterial({
     color: '#38bdf8',
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.5, 32), ringMat);
+  const footRing = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.52, 32), ringMat);
   footRing.rotation.x = -Math.PI / 2;
   footRing.position.set(0, 0.03, 0);
   root.add(footRing);
@@ -41,11 +41,11 @@ function createLittleRailfanMesh() {
   const innerDiscMat = new THREE.MeshBasicMaterial({
     color: '#f97316',
     transparent: true,
-    opacity: 0.28,
+    opacity: 0.3,
     side: THREE.DoubleSide,
     depthWrite: false
   });
-  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.36, 32), innerDiscMat);
+  const footDisc = new THREE.Mesh(new THREE.CircleGeometry(0.38, 32), innerDiscMat);
   footDisc.rotation.x = -Math.PI / 2;
   footDisc.position.set(0, 0.025, 0);
   root.add(footDisc);
@@ -226,7 +226,6 @@ export class PlayerController {
     this.stationScene.scene.add(this.boyRig.root);
     this._syncBoyVisibilityAndPose(0, false);
 
-    // 預設啟動即鎖定第三人稱角色探索模式
     this.controls.enabled = false;
     this._applyCamera(1, 0.016);
 
@@ -238,7 +237,7 @@ export class PlayerController {
 
   _getIdealDistanceForAspect() {
     const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-    return aspect < 0.8 ? 5.2 : 4.4;
+    return aspect < 0.8 ? 5.2 : 4.5;
   }
 
   _getCameraForwardXZ() {
@@ -629,8 +628,8 @@ export class PlayerController {
         this.lookVel.y = this.lookVel.y * 0.35 + clampedDy * 0.65;
 
         this.lookYaw = normalizeAngle(this.lookYaw - this.lookVel.x * 0.005);
-        this.pitch = Math.max(-0.2, Math.min(0.8, this.pitch - this.lookVel.y * 0.004));
-        this.manualLookCooldown = 2.0;
+        this.pitch = Math.max(-0.15, Math.min(0.65, this.pitch - this.lookVel.y * 0.0035));
+        this.manualLookCooldown = 1.6;
         this.recenterTimer = 0;
       }
     });
@@ -709,7 +708,7 @@ export class PlayerController {
 
     dirVec.normalize();
     this.occlusionRaycaster.set(focusPoint, dirVec);
-    this.occlusionRaycaster.near = 0.6;
+    this.occlusionRaycaster.near = 0.65;
     this.occlusionRaycaster.far = fullDist;
 
     const colliders = [];
@@ -731,7 +730,7 @@ export class PlayerController {
         const sizeY = bb.max.y - bb.min.y;
         const sizeZ = bb.max.z - bb.min.z;
         const maxDim = Math.max(sizeX, sizeY, sizeZ);
-        if (maxDim < 1.4 || sizeY < 1.0) continue;
+        if (maxDim < 1.5 || sizeY < 1.1) continue;
       }
 
       const safeDist = Math.max(MIN_CAM_DIST, hit.distance - 0.55);
@@ -764,7 +763,7 @@ export class PlayerController {
     if (this.boyRig.footRing && this.boyRig.root.visible) {
       const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.08;
       this.boyRig.footRing.scale.set(pulse, pulse, 1);
-      this.boyRig.ringMat.opacity = 0.68 + Math.sin(performance.now() * 0.006) * 0.2;
+      this.boyRig.ringMat.opacity = 0.7 + Math.sin(performance.now() * 0.006) * 0.2;
     }
 
     if (this.actionTimer > 0) {
@@ -837,7 +836,7 @@ export class PlayerController {
         this.manualLookCooldown <= 0
       ) {
         if (ny > -0.35) {
-          this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 1.8));
+          this.lookYaw = lerpAngle(this.lookYaw, this.characterYaw, Math.min(1, dt * 2.4));
         }
       }
     }
@@ -960,7 +959,6 @@ export class PlayerController {
       return;
     }
 
-    // 嚴格中軸對齊：確保直向窄螢幕手機也能把小男孩完整鎖定在畫面正中央
     const { fx, fz } = this._getCameraForwardXZ();
     const backVec = new THREE.Vector3(-fx, 0, -fz);
 
@@ -981,7 +979,7 @@ export class PlayerController {
     const rawDesiredCamPos = focusPoint
       .clone()
       .addScaledVector(offsetDir, this.thirdPersonDistance);
-    rawDesiredCamPos.y = Math.max(this.playerPos.y + 1.85, rawDesiredCamPos.y);
+    rawDesiredCamPos.y = Math.max(this.playerPos.y + 1.42, rawDesiredCamPos.y);
 
     const safeDist = this._computeOcclusionSafeDistance(focusPoint, rawDesiredCamPos);
     const distAlpha = safeDist < this.currentCamDistance
@@ -992,7 +990,7 @@ export class PlayerController {
     const finalCamPos = focusPoint
       .clone()
       .addScaledVector(offsetDir, this.currentCamDistance);
-    finalCamPos.y = Math.max(this.playerPos.y + 1.85, finalCamPos.y);
+    finalCamPos.y = Math.max(this.playerPos.y + 1.42, finalCamPos.y);
 
     this.camera.position.copy(finalCamPos);
     this.camera.lookAt(focusPoint);
