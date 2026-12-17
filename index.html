@@ -1,153 +1,363 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>板橋車站 3D 雙鐵即時模擬器 v7.0 | Banqiao Station 3D</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#233452" />
+  <title>冬季微縮聖誕小鎮｜互動式 3D 賀卡</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="./css/style.css" />
+  <!--
+    本機 Three.js vendor Import Map（支援離線與 GitHub Pages ./ 相對路徑）
+    本機資產位置：
+      ./vendor/three.module.js
+      ./vendor/OrbitControls.js
+    無本機檔時之 CDN 備援參考（僅供開發除錯切換）：
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+      "three/addons/controls/OrbitControls.js": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/controls/OrbitControls.js"
+  -->
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "./vendor/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
       }
     }
   </script>
 </head>
-<body>
-  <div id="canvas-container"></div>
+<body class="mode-playful theme-editorial" data-app-version="1.5.1">
+  <!-- 全螢幕 3D WebGL 畫布容器 -->
+  <main id="scene-stage" class="scene-stage" aria-label="互動式聖誕小鎮 3D 畫布">
+    <canvas id="webgl-canvas"></canvas>
 
-  <div id="cmd-banner" class="fps-banner hidden-el">
-    <span id="cmd-status-text">點選地面走動或按指令讓小男孩執行</span>
-  </div>
+    <!-- 左上角極簡品牌與右上角工具列（後台隱藏於聖誕樹頂端星星，連點 2 下開啟） -->
+    <header class="hud-top">
+      <div id="brand-trigger" class="brand-chip" aria-label="小鎮標題">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span id="brand-title" class="brand-title">Winter Town Card</span>
+      </div>
 
-  <aside id="outside-cmd-hud" class="cmd-hud hidden-el" aria-label="車廂外指令">
-    <button id="btn-follow-pan-toggle" class="action-fab follow-fab active" type="button">跟隨平移：開</button>
-    <button id="btn-go-gate" class="action-fab shortcut-fab" type="button">去剪票閘門</button>
-    <button id="btn-go-stair" class="action-fab shortcut-fab" type="button">去手扶梯／下月台</button>
-    <button id="btn-go-platform" class="action-fab shortcut-fab" type="button">去候車區</button>
-    <button id="btn-outside-wave" class="action-fab wave-fab" type="button">揮手／拍照</button>
-    <button id="btn-board-nearest" class="action-fab primary-fab hidden-el" type="button">上車</button>
-  </aside>
+      <div class="hud-actions">
+        <!-- 視覺主題切換：深藍夜空 / 手繪暖紙介面 -->
+        <button id="btn-theme-toggle" class="icon-btn" type="button" aria-label="切換介面風格" title="切換介面風格">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M3 10h18M9 4v16" />
+          </svg>
+        </button>
 
-  <aside id="inside-cmd-hud" class="cmd-hud hidden-el" aria-label="車廂內指令">
-    <button id="btn-inside-follow-pan" class="action-fab follow-fab active" type="button">跟隨平移：開</button>
-    <button id="btn-cabin-sit" class="action-fab shortcut-fab" type="button">找位子坐下</button>
-    <button id="btn-cabin-window" class="action-fab shortcut-fab" type="button">看窗外風景</button>
-    <button id="btn-cabin-wave" class="action-fab wave-fab" type="button">揮手／拍照</button>
-    <button id="btn-cabin-exit" class="action-fab primary-fab" type="button">下車回月台</button>
-  </aside>
+        <!-- 重播運鏡分鏡 -->
+        <button id="btn-replay-tour" class="icon-btn" type="button" aria-label="重播運鏡分鏡" title="重播運鏡分鏡">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+            <path d="M3 3v5h5" />
+          </svg>
+        </button>
 
-  <header class="hud-top">
-    <div class="station-title">
-      <span class="station-code">板橋 BANQIAO</span>
-      <span id="data-source-badge" class="source-pill offline">離線真實時刻表</span>
-      <span id="floor-mode-badge" class="floor-pill">雙層剖面</span>
+        <!-- 一鍵靜音 -->
+        <button id="btn-mute-toggle" class="icon-btn" type="button" aria-label="切換音效靜音" aria-pressed="false" title="靜音開關">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M11 5L6 9H2v6h4l5 4V5z" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 底部低干擾浮標（點選按鈕觸發節慶祝效果：聖誕雪花＋煙火 / 跨年倒數＋煙火） -->
+    <footer class="hud-bottom">
+      <p id="status-hint" class="status-hint">拖曳旋轉・刷雲降雪・點樹閃燈・點禮盒拆玩具・點屋與燈開關・點雪橇送信</p>
+      <button id="btn-celebrate" class="primary-pill" type="button">開啟節慶祝效果</button>
+    </footer>
+
+    <!-- 跨年倒數浮層（5→4→3→2→1，透明不遮擋背景小鎮） -->
+    <div id="countdown-overlay" class="countdown-overlay" hidden aria-live="assertive">
+      <span id="countdown-number" class="countdown-number">5</span>
     </div>
 
-    <div class="clock-control">
-      <div class="digital-clock" id="sim-clock">00:00:00</div>
-      <div class="speed-group" role="group" aria-label="時間倍率">
-        <button class="speed-btn active" data-speed="1">1x 真實</button>
-        <button class="speed-btn" data-speed="10">10x</button>
-        <button class="speed-btn" data-speed="60">60x</button>
+    <!-- WebGL Context Loss 復原遮罩 -->
+    <div id="context-lost-overlay" class="overlay-backdrop" hidden>
+      <div class="modal-card">
+        <h2 class="modal-title">繪圖內容已暫停</h2>
+        <p class="modal-body">偵測到顯示核心中斷，正在嘗試自動復原，或可點選下方按鈕重新載入。</p>
+        <button id="btn-restore-context" class="primary-pill" type="button">重新初始化場景</button>
       </div>
-      <button id="btn-jump-peak" class="icon-btn" title="跳轉至早高峰 08:15">早高峰</button>
-      <button id="btn-tdx-modal" class="icon-btn" title="TDX 即時連線設定">API</button>
-      <button id="btn-toggle-boards" class="icon-btn" title="顯示/隱藏時刻表">看板</button>
     </div>
-  </header>
 
-  <main class="hud-board-wrapper compact hidden-panel" id="board-panel">
-    <section class="board-card thsr-board">
-      <div class="board-header">
-        <span class="operator-tag thsr">台灣高鐵 THSR</span>
-        <span class="platform-hint">B2 (1A/1B 南下 · 2A/2B 北上)</span>
-      </div>
-      <div class="train-list" id="thsr-live-list"></div>
-    </section>
+    <!-- 啟動診斷與錯誤復原遮罩（模組中斷 / WebGL 初始化失敗 / 未攔截錯誤） -->
+    <div id="startup-error-overlay" class="overlay-backdrop overlay-diagnostic" hidden>
+      <article class="modal-card" role="alertdialog" aria-modal="true" aria-labelledby="startup-error-title">
+        <div class="modal-head">
+          <span id="startup-error-tag" class="modal-tag">STARTUP DIAGNOSTICS</span>
+          <button id="btn-close-startup-error" class="icon-btn" type="button" aria-label="關閉診斷視窗">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <h2 id="startup-error-title" class="modal-title">場景模組啟動異常</h2>
+        <p id="startup-error-summary" class="modal-subtitle">
+          偵測到模組載入或 WebGL 初始化中斷，因此畫面可能僅顯示深藍底色。您可關閉此視窗繼續瀏覽祝賀文字，或點選重新載入嘗試恢復 3D 場景。
+        </p>
+        <div class="diagnostic-box">
+          <p class="diagnostic-row">
+            <span class="diagnostic-label">失敗模組：</span>
+            <code id="startup-error-module">尚未判定</code>
+          </p>
+          <pre id="startup-error-detail" class="diagnostic-code"></pre>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-reload-app" class="primary-pill" type="button">重新載入</button>
+          <button id="btn-dismiss-startup-error" class="ghost-btn" type="button">關閉診斷視窗</button>
+        </div>
+      </article>
+    </div>
 
-    <section class="board-card tra-board">
-      <div class="board-header">
-        <span class="operator-tag tra">臺灣鐵路 TRA</span>
-        <span class="platform-hint">B2 (1A/1B 北上 · 2A/2B 南下)</span>
+    <!-- 聖誕老公公飛畢信封造型開卡詢問視窗 -->
+    <div id="envelope-prompt-modal" class="overlay-backdrop" hidden>
+      <article class="modal-card envelope-card" role="dialog" aria-modal="true" aria-labelledby="envelope-heading">
+        <div class="modal-head">
+          <span class="modal-tag">SPECIAL DELIVERY</span>
+          <button id="btn-close-envelope" class="icon-btn" type="button" aria-label="關閉信封詢問視窗">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="envelope-visual" aria-hidden="true">
+          <svg class="envelope-svg" viewBox="0 0 240 156" width="220" height="143" fill="none">
+            <!-- 信封主體 -->
+            <rect x="14" y="24" width="212" height="118" rx="14" fill="#F6EFE2" stroke="#D9C7A8" stroke-width="3" />
+            <!-- 內部卡片露邊 -->
+            <rect x="30" y="14" width="180" height="46" rx="8" fill="#FFFDF8" stroke="#E8D8BC" stroke-width="2" />
+            <!-- 信封左右摺線 -->
+            <path d="M18 32L120 96L222 32" stroke="#DECBB0" stroke-width="2.5" stroke-linejoin="round" />
+            <path d="M18 136L92 84M222 136L148 84" stroke="#E5D5BC" stroke-width="2.5" stroke-linecap="round" />
+            <!-- 上蓋摺頁 -->
+            <path d="M16 28C16 25.8 17.8 24 20 24H220C222.2 24 224 25.8 224 28L124 94C121.6 95.6 118.4 95.6 116 94L16 28Z" fill="#EFE4D1" stroke="#D6C1A0" stroke-width="2.5" stroke-linejoin="round" />
+            <!-- 紅金火漆印章 -->
+            <circle cx="120" cy="88" r="19" fill="#B83C48" stroke="#E8C674" stroke-width="3" />
+            <path d="M120 77L123.1 83.6L130.2 84.5L125 89.4L126.4 96.5L120 93L113.6 96.5L115 89.4L109.8 84.5L116.9 83.6L120 77Z" fill="#F8E3A3" />
+          </svg>
+        </div>
+
+        <h2 id="envelope-heading" class="modal-title envelope-title">收到一封冬夜祝福信件</h2>
+        <p class="modal-subtitle envelope-subtitle">聖誕老公公為您送來一張專屬祝賀卡，是否拆開信封閱讀？</p>
+
+        <div class="modal-actions envelope-actions">
+          <button id="btn-accept-envelope" class="primary-pill" type="button">拆開信封開啟卡片</button>
+          <button id="btn-decline-envelope" class="ghost-btn" type="button">稍後再看</button>
+        </div>
+      </article>
+    </div>
+
+    <!-- 祝福卡片視窗（僅由信封同意或底部按鈕開啟，不因點擊一般物件阻擋畫面） -->
+    <div id="card-modal" class="overlay-backdrop" hidden>
+      <article class="modal-card greeting-card" role="dialog" aria-modal="true" aria-labelledby="modal-heading">
+        <div class="modal-head">
+          <span id="modal-tag" class="modal-tag">WINTER TOWN</span>
+          <button id="btn-close-modal" class="icon-btn" type="button" aria-label="關閉視窗">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        <h2 id="modal-heading" class="modal-title"></h2>
+        <p id="modal-subtitle" class="modal-subtitle"></p>
+        <p id="modal-message" class="modal-body"></p>
+      </article>
+    </div>
+
+    <!-- 隱藏參數後台（連點聖誕樹頂端星星 2 下直接開啟） -->
+    <aside id="admin-drawer" class="admin-drawer" hidden aria-label="參數後台">
+      <div class="admin-header">
+        <h2 class="admin-title">小鎮後台設定</h2>
+        <button id="btn-close-admin" class="icon-btn" type="button" aria-label="關閉後台">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </div>
-      <div class="train-list" id="tra-live-list"></div>
-    </section>
+
+      <div id="admin-editor-body" class="admin-section"></div>
+    </aside>
   </main>
 
-  <aside id="train-inspector-card" class="inspector-card hidden-el" aria-live="polite">
-    <div class="inspector-top">
-      <div>
-        <span id="insp-operator" class="operator-tag thsr">THSR</span>
-        <strong id="insp-title" class="insp-title">#0803 高鐵 700T</strong>
-      </div>
-      <button id="btn-close-inspector" class="close-x" aria-label="關閉">✕</button>
-    </div>
-    <div id="insp-route" class="insp-route">南港 → 左營 · 第 1A 股道</div>
-    <div id="insp-meta" class="insp-meta">表定到站 08:06 · 停靠中 · 12 節編組</div>
-    <div class="inspector-actions">
-      <button id="btn-insp-follow" class="btn-primary">跟隨此列車</button>
-    </div>
-  </aside>
+  <!-- 啟動前全域錯誤捕捉：確保在 ES Module 圖譜解析失敗或 file:// 開啟時仍可顯示診斷遮罩與基礎讀卡功能 -->
+  <script>
+    (function () {
+      var overlay = document.getElementById('startup-error-overlay');
+      var tagEl = document.getElementById('startup-error-tag');
+      var titleEl = document.getElementById('startup-error-title');
+      var summaryEl = document.getElementById('startup-error-summary');
+      var moduleEl = document.getElementById('startup-error-module');
+      var detailEl = document.getElementById('startup-error-detail');
+      var closeBtn = document.getElementById('btn-close-startup-error');
+      var dismissBtn = document.getElementById('btn-dismiss-startup-error');
+      var reloadBtn = document.getElementById('btn-reload-app');
+      var isFileProtocol = window.location.protocol === 'file:';
+      var scriptErrorReported = false;
 
-  <footer class="hud-bottom">
-    <button class="nav-pill" id="btn-view-god">上帝視角</button>
-    <button class="nav-pill" id="btn-follow-train">跟隨列車</button>
-    <button class="nav-pill active" id="btn-view-fps">角色指令</button>
-    <button class="nav-pill" id="btn-floor-toggle">B1/B2 透視</button>
-    <button class="nav-pill active" id="btn-audio-toggle">進站廣播：開</button>
-    <button class="nav-pill" id="btn-open-big-board">放大看板</button>
-  </footer>
+      function normalizeErrorText(err) {
+        if (!err) return '未知錯誤';
+        if (typeof err === 'string') return err;
+        var msg = err.message || String(err);
+        if (err.stack && err.stack.indexOf(msg) !== -1) {
+          return err.stack.split('\n').slice(0, 4).join('\n');
+        }
+        return msg;
+      }
 
-  <dialog id="big-board-dialog" class="glass-dialog big-dialog">
-    <div class="big-dialog-header">
-      <h3>板橋車站 B1 / B2 即時數位時刻看板</h3>
-      <button id="btn-close-big-board" class="close-x">✕</button>
-    </div>
-    <div class="big-board-grid">
-      <div>
-        <div class="board-header">
-          <span class="operator-tag thsr">台灣高鐵 THSR</span>
-          <span id="big-board-clock-thsr" class="platform-hint">00:00:00</span>
-        </div>
-        <div class="train-list big-list" id="big-thsr-list"></div>
-      </div>
-      <div>
-        <div class="board-header">
-          <span class="operator-tag tra">臺灣鐵路 TRA</span>
-          <span id="big-board-clock-tra" class="platform-hint">00:00:00</span>
-        </div>
-        <div class="train-list big-list" id="big-tra-list"></div>
-      </div>
-    </div>
-  </dialog>
+      function hideOverlay() {
+        if (overlay) overlay.hidden = true;
+      }
 
-  <dialog id="tdx-dialog" class="glass-dialog">
-    <form method="dialog">
-      <h3>TDX 運輸資料即時同步設定</h3>
-      <p class="dialog-desc">預設使用內建完整板橋站真實時刻表離線運作。輸入 TDX Client ID 與 Secret 可切換為即時線上同步（含真實誤點分鐘數）。</p>
-      <label>
-        Client ID
-        <input type="text" id="tdx-client-id" placeholder="輸入 TDX Client ID" autocomplete="off" />
-      </label>
-      <label>
-        Client Secret
-        <input type="password" id="tdx-client-secret" placeholder="輸入 TDX Client Secret" autocomplete="off" />
-      </label>
-      <div class="dialog-actions">
-        <button type="button" id="btn-tdx-disconnect" class="btn-secondary">切回離線時刻表</button>
-        <button type="button" id="btn-tdx-connect" class="btn-primary">連線並同步</button>
-        <button value="close" class="btn-ghost">關閉</button>
-      </div>
-      <p id="tdx-status-msg" class="status-msg"></p>
-    </form>
-  </dialog>
+      function reportStartupError(info) {
+        if (!overlay) return;
+        var payload = info || {};
+        var mod = payload.module || '未知模組';
+        var lines = [];
+        if (payload.message) lines.push(payload.message);
+        if (payload.hint) lines.push(payload.hint);
 
-  <script type="module" src="./js/timetableEngine.js"></script>
+        if (tagEl && payload.tag) tagEl.textContent = payload.tag;
+        if (titleEl && payload.title) titleEl.textContent = payload.title;
+        if (summaryEl && payload.summary) summaryEl.textContent = payload.summary;
+        if (moduleEl) moduleEl.textContent = mod;
+        if (detailEl) detailEl.textContent = lines.join('\n') || '請開啟瀏覽器開發者主控台檢視完整錯誤堆疊。';
+        overlay.hidden = false;
+      }
+
+      function enableFileProtocolFallbackUI() {
+        var fallbackCard = {
+          tag: 'WINTER TOWN',
+          title: '板橋冬夜小鎮捎來祝福',
+          subtitle: '致 並肩同行的夥伴與摯友',
+          message: '刷動雲朵迎來初雪，橘白高鐵繞行小鎮。拆開廣場上的紙黏土禮物盒、點亮小屋與路燈，跟著聖誕老公公把新年好運帶回家。'
+        };
+
+        var currentTheme = 'editorial';
+        var btnTheme = document.getElementById('btn-theme-toggle');
+        var btnCelebrate = document.getElementById('btn-celebrate');
+        var cardModal = document.getElementById('card-modal');
+        var btnCloseModal = document.getElementById('btn-close-modal');
+        var modalTag = document.getElementById('modal-tag');
+        var modalHeading = document.getElementById('modal-heading');
+        var modalSubtitle = document.getElementById('modal-subtitle');
+        var modalMessage = document.getElementById('modal-message');
+        var statusHint = document.getElementById('status-hint');
+
+        if (statusHint) {
+          statusHint.textContent = '目前為本機檔案預覽模式（file://）・請雙擊 start-local.command 開啟完整 3D 場景';
+        }
+        if (btnTheme) {
+          btnTheme.addEventListener('click', function () {
+            currentTheme = currentTheme === 'editorial' ? 'handcraft' : 'editorial';
+            document.body.classList.toggle('theme-handcraft', currentTheme === 'handcraft');
+            document.body.classList.toggle('theme-editorial', currentTheme === 'editorial');
+          });
+        }
+        if (btnCelebrate) {
+          btnCelebrate.textContent = '閱讀祝賀詞';
+          btnCelebrate.addEventListener('click', function () {
+            if (!cardModal) return;
+            if (modalTag) modalTag.textContent = fallbackCard.tag;
+            if (modalHeading) modalHeading.textContent = fallbackCard.title;
+            if (modalSubtitle) modalSubtitle.textContent = fallbackCard.subtitle;
+            if (modalMessage) modalMessage.textContent = fallbackCard.message;
+            cardModal.hidden = false;
+          });
+        }
+        if (btnCloseModal) {
+          btnCloseModal.addEventListener('click', function () {
+            if (cardModal) cardModal.hidden = true;
+          });
+        }
+        if (cardModal) {
+          cardModal.addEventListener('click', function (e) {
+            if (e.target === cardModal) cardModal.hidden = true;
+          });
+        }
+        window.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && cardModal && !cardModal.hidden) {
+            cardModal.hidden = true;
+          }
+        });
+      }
+
+      if (closeBtn) closeBtn.addEventListener('click', hideOverlay);
+      if (dismissBtn) dismissBtn.addEventListener('click', hideOverlay);
+      if (reloadBtn) reloadBtn.addEventListener('click', function () {
+        window.location.reload();
+      });
+      if (overlay) {
+        overlay.addEventListener('click', function (e) {
+          if (e.target === overlay) hideOverlay();
+        });
+      }
+      window.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && overlay && !overlay.hidden) {
+          hideOverlay();
+        }
+      });
+
+      var api = {
+        booted: false,
+        mainHandlersBound: false,
+        report: reportStartupError,
+        hide: hideOverlay,
+        markBooted: function () {
+          api.booted = true;
+        },
+        markMainHandlersBound: function () {
+          api.mainHandlersBound = true;
+        }
+      };
+      window.__WINTER_CARD_DIAGNOSTICS__ = api;
+
+      if (isFileProtocol) {
+        enableFileProtocolFallbackUI();
+        scriptErrorReported = true;
+        reportStartupError({
+          tag: 'LOCAL FILE NOTICE',
+          title: '請透過本機伺服器開啟完整 3D 場景',
+          summary: '偵測到您目前直接雙擊本機 HTML 檔（file://）開啟。瀏覽器安全規範會禁止此模式載入 3D 模組與離線快取；關閉本視窗後仍可先閱讀祝賀卡文字。',
+          module: 'file:// 協定限制（瀏覽器阻擋 ES Module：./js/main.js）',
+          message: '建議開啟方式：\n1. macOS：直接雙擊專案資料夾內的 start-local.command（自動啟動本機伺服器並開啟瀏覽器）。\n2. 終端機：執行 python3 -m http.server 8080，再開啟 http://127.0.0.1:8080/。\n3. 線上版：部署至 GitHub Pages 後以 HTTPS 網址開啟。'
+        });
+      }
+
+      window.addEventListener('error', function (event) {
+        var target = event && event.target;
+        if (target && target !== window && target.tagName === 'SCRIPT') {
+          if (scriptErrorReported) return;
+          scriptErrorReported = true;
+          var scriptSrc = target.getAttribute('src') || target.src || './js/main.js';
+          reportStartupError({
+            module: scriptSrc,
+            message: '模組腳本載入或解析中斷（可能因 ./vendor/ 資產缺失、路徑錯誤或伺服器未正確回應）。',
+            hint: '請確認 ./vendor/three.module.js 與 ./vendor/OrbitControls.js 已就定位，且透過本機 HTTP 伺服器（start-local.command）或 GitHub Pages 開啟。'
+          });
+          return;
+        }
+        if (api.mainHandlersBound || isFileProtocol) return;
+        reportStartupError({
+          module: (event && event.filename) ? event.filename : '啟動期腳本',
+          message: normalizeErrorText((event && event.error) || (event && event.message))
+        });
+      }, true);
+
+      window.addEventListener('unhandledrejection', function (event) {
+        if (api.mainHandlersBound || isFileProtocol) return;
+        var reason = event && event.reason;
+        reportStartupError({
+          module: (reason && reason.__failedModule) || '非同步啟動流程 (Promise)',
+          message: normalizeErrorText(reason)
+        });
+      });
+    })();
+  </script>
+  <script id="app-entry-script" type="module" src="./js/main.js?v=1.5.1"></script>
 </body>
 </html>

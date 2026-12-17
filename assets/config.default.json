@@ -1,0 +1,39 @@
+{
+  "schemaVersion": "1.4.0",
+  "brandTitle": "Winter Town Card",
+  "defaultMode": "playful",
+  "defaultTheme": "editorial",
+  "defaultMuted": false,
+  "themeCustomOverride": {
+    "bgCanvas": "#233452",
+    "accentPrimary": "#d97757",
+    "cardMaxWidth": "520px"
+  },
+  "train": {
+    "carCount": 4,
+    "direction": "cw",
+    "speed": 0.34
+  },
+  "celebration": {
+    "mode": "christmas"
+  },
+  "scene": {
+    "cameraDistance": 19.5,
+    "playfulCameraDistance": 19.5,
+    "brightness": 1.06,
+    "playfulBrightness": 1.06,
+    "autoSnow": false,
+    "snowIntensity": 0.9,
+    "snowDuration": 10,
+    "defaultLightsOn": true,
+    "treeBlinkMode": "twinkle",
+    "taipei101BlinkMode": "chase"
+  },
+  "card": {
+    "tag": "WINTER TOWN",
+    "title": "板橋冬夜小鎮捎來祝福",
+    "subtitle": "致 並肩同行的夥伴與摯友",
+    "message": "刷動雲朵迎來初雪，橘白高鐵繞行台北 101 與板橋車站。拆開廣場上的紙黏土禮物盒、點亮小屋與路燈，跟著聖誕老公公把金色魔法與新年好運帶回家。",
+    "promptOnSantaFinish": true
+  }
+}
